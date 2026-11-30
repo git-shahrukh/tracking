@@ -2,7 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { ProtectedRoute } from './components/auth/ProtectedRoute'
 import { AdminLayout } from './components/layout/AdminLayout'
 import { AdminDashboard } from './pages/AdminDashboard'
-import { HistoryPage } from './pages/HistoryPage'
+import { TrackingPage } from './pages/TrackingPage'
 import { LoginPage } from './pages/LoginPage'
 import { LiveTrackingPage } from './pages/LiveTrackingPage'
 import { ProfilePage } from './pages/ProfilePage'
@@ -20,7 +20,7 @@ export default function App() {
             <Route path="/dashboard" element={<AdminDashboard />} />
             <Route path="/users" element={<UsersPage />} />
             <Route path="/live-tracking" element={<LiveTrackingPage />} />
-            <Route path="/history" element={<HistoryPage />} />
+            <Route path="/history" element={<TrackingPage />} />
             <Route path="/sessions" element={<SessionsPage />} />
             <Route path="/profile" element={<ProfilePage />} />
           </Route>

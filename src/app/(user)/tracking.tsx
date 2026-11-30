@@ -1461,7 +1461,7 @@ export default function TrackingScreen() {
 
         <Pressable
           style={styles.tabButton}
-          onPress={() => router.push("/(admin)/dashboard")}
+          onPress={() => router.push("/admin/dashboard")}
         >
           <Text style={styles.tabText}>Dashboard</Text>
         </Pressable>
