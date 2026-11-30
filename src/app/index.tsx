@@ -1,5 +1,5 @@
-import { Redirect } from "expo-router";
 import { useAuthStore } from "@/features/auth/store/auth.store";
+import { Redirect } from "expo-router";
 
 export default function Index() {
   const { isAuthenticated, isLoading, user } = useAuthStore();
@@ -10,6 +10,6 @@ export default function Index() {
 
   const isAdmin = user?.role?.trim().toLowerCase() === "admin";
   return isAdmin
-    ? <Redirect href="/(admin)/dashboard" />
+    ? <Redirect href="/admin/dashboard" />
     : <Redirect href="/(user)/tracking" />;
 }
