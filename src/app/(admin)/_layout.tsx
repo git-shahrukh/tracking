@@ -1,12 +1,13 @@
 import { Redirect, Stack } from "expo-router";
 import { useAuthStore } from "@/features/auth/store/auth.store";
+import { isAdminRole } from "@/features/auth/utils/roles";
 
 export default function AdminLayout() {
   const { isAuthenticated, isLoading, user } = useAuthStore();
 
   if (isLoading) return null;
   if (!isAuthenticated) return <Redirect href="/(auth)/login" />;
-  if (user?.role?.trim().toLowerCase() !== "admin") {
+  if (!isAdminRole(user?.role)) {
     return <Redirect href="/(user)/tracking" />;
   }
 

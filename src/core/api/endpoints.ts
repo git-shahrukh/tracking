@@ -4,6 +4,9 @@ export const API_ENDPOINTS = {
     login: "/users/login",
     logout: "/users/logout",
   },
+  users: {
+    collection: "/users",
+  },
   tracking: {
     locations: "/tracking/locations",
   },

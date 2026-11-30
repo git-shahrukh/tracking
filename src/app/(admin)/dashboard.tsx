@@ -1,33 +1,87 @@
 import { useState } from "react";
+import axios from "axios";
 import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { useRouter } from "expo-router";
 import { useAuthStore } from "@/features/auth/store/auth.store";
+import { ManagedUser, userApi } from "@/features/users/api/user.api";
 
 type DashboardCard = "add-user" | "live-tracking";
-
-const users = [
-  { name: "Aarav Sharma", email: "aarav@example.com", status: "Active" },
-  { name: "Mira Patel", email: "mira@example.com", status: "Active" },
-  { name: "Kabir Singh", email: "kabir@example.com", status: "Active" },
-  { name: "Anaya Rao", email: "anaya@example.com", status: "Inactive" },
-  { name: "Rohan Das", email: "rohan@example.com", status: "Active" },
-];
 
 export default function DashboardScreen() {
   const router = useRouter();
   const user = useAuthStore((state) => state.user);
   const logout = useAuthStore((state) => state.logout);
-  const [selectedCard, setSelectedCard] = useState<DashboardCard | null>(null);
+  const [users, setUsers] = useState<ManagedUser[]>([]);
+  const [isCreateUserVisible, setIsCreateUserVisible] = useState(false);
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [isCreatingUser, setIsCreatingUser] = useState(false);
+  const [createUserError, setCreateUserError] = useState("");
 
   const handleCardPress = (card: DashboardCard) => {
-    setSelectedCard(card);
-    if (card === "live-tracking") router.push("/(user)/tracking");
+    if (card === "add-user") {
+      setCreateUserError("");
+      setIsCreateUserVisible(true);
+      return;
+    }
+
+    router.push("/(user)/tracking");
+  };
+
+  const handleCreateUser = async () => {
+    setCreateUserError("");
+
+    if (!name.trim() || !email.trim() || !password.trim()) {
+      setCreateUserError("Enter a name, email, and password.");
+      return;
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setCreateUserError("Enter a valid email address.");
+      return;
+    }
+
+    try {
+      setIsCreatingUser(true);
+      const createdUser = await userApi.create({
+        name: name.trim(),
+        email: email.trim(),
+        password,
+      });
+
+      setUsers((currentUsers) => [createdUser, ...currentUsers]);
+      setIsCreateUserVisible(false);
+      setName("");
+      setEmail("");
+      setPassword("");
+    } catch (error) {
+      if (axios.isAxiosError<{ message?: string | string[] }>(error)) {
+        const message = error.response?.data?.message;
+        setCreateUserError(
+          Array.isArray(message)
+            ? message.join("\n")
+            : message || error.message
+        );
+      } else {
+        setCreateUserError(
+          error instanceof Error ? error.message : "Unable to create the user."
+        );
+      }
+    } finally {
+      setIsCreatingUser(false);
+    }
   };
 
   const handleLogout = async () => {
@@ -69,12 +123,12 @@ export default function DashboardScreen() {
         <Pressable
           accessibilityRole="button"
           onPress={() => handleCardPress("add-user")}
-          style={({ pressed }) => [styles.actionCard, pressed && styles.pressed, selectedCard === "add-user" && styles.selectedCard]}
+          style={({ pressed }) => [styles.actionCard, pressed && styles.pressed]}
         >
           <View style={[styles.actionIcon, styles.userIcon]}><Text style={styles.iconText}>＋</Text></View>
           <View style={styles.actionCopy}>
-            <Text style={styles.actionTitle}>Add user manager</Text>
-            <Text style={styles.actionSubtitle}>Add and manage accounts</Text>
+            <Text style={styles.actionTitle}>Add user</Text>
+            <Text style={styles.actionSubtitle}>Create a user account</Text>
           </View>
           <Text style={styles.chevron}>›</Text>
         </Pressable>
@@ -92,25 +146,115 @@ export default function DashboardScreen() {
         </Pressable>
 
         <View style={styles.usersHeading}>
-          <Text style={styles.sectionTitle}>Registered users</Text>
-          <Text style={styles.userCount}>9 users</Text>
+          <Text style={styles.sectionTitle}>Recently added users</Text>
+          <Text style={styles.userCount}>{users.length} added</Text>
         </View>
         <View style={styles.usersCard}>
-          {users.map((item, index) => (
-            <View key={item.email} style={[styles.userRow, index === users.length - 1 && styles.lastUserRow]}>
-              <View style={styles.avatar}><Text style={styles.avatarText}>{item.name.split(" ").map((part) => part[0]).join("")}</Text></View>
-              <View style={styles.userDetails}>
-                <Text style={styles.userName}>{item.name}</Text>
-                <Text style={styles.userEmail}>{item.email}</Text>
+          {users.length === 0 ? (
+            <Text style={styles.emptyUsers}>No users have been created during this visit.</Text>
+          ) : (
+            users.map((item, index) => (
+              <View key={item.id} style={[styles.userRow, index === users.length - 1 && styles.lastUserRow]}>
+                <View style={styles.avatar}><Text style={styles.avatarText}>{item.name.split(" ").map((part) => part[0]).join("")}</Text></View>
+                <View style={styles.userDetails}>
+                  <Text style={styles.userName}>{item.name}</Text>
+                  <Text style={styles.userEmail}>{item.email}</Text>
+                </View>
+                <View style={[styles.statusBadge, item.isActive ? styles.activeBadge : styles.inactiveBadge]}>
+                  <Text style={[styles.statusText, item.isActive ? styles.activeText : styles.inactiveText]}>
+                    {item.isActive ? "Active" : "Inactive"}
+                  </Text>
+                </View>
               </View>
-              <View style={[styles.statusBadge, item.status === "Active" ? styles.activeBadge : styles.inactiveBadge]}>
-                <Text style={[styles.statusText, item.status === "Active" ? styles.activeText : styles.inactiveText]}>{item.status}</Text>
+            ))
+          )}
+        </View>
+        <Text style={styles.dataNote}>The create-user endpoint does not return the full user list. A list endpoint is needed to load existing accounts.</Text>
+      </ScrollView>
+
+      <Modal
+        visible={isCreateUserVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          if (!isCreatingUser) setIsCreateUserVisible(false);
+        }}
+      >
+        <KeyboardAvoidingView
+          style={styles.modalOverlay}
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+        >
+          <ScrollView
+            contentContainerStyle={styles.modalContent}
+            keyboardShouldPersistTaps="handled"
+          >
+            <View style={styles.modalCard}>
+              <Text style={styles.modalTitle}>Create user</Text>
+              <Text style={styles.modalSubtitle}>New accounts are created with the user role.</Text>
+
+              <Text style={styles.formLabel}>Name</Text>
+              <TextInput
+                style={styles.formInput}
+                value={name}
+                onChangeText={setName}
+                placeholder="John Doe"
+                autoCapitalize="words"
+                editable={!isCreatingUser}
+              />
+
+              <Text style={styles.formLabel}>Email</Text>
+              <TextInput
+                style={styles.formInput}
+                value={email}
+                onChangeText={setEmail}
+                placeholder="john@example.com"
+                keyboardType="email-address"
+                autoCapitalize="none"
+                autoCorrect={false}
+                editable={!isCreatingUser}
+              />
+
+              <Text style={styles.formLabel}>Password</Text>
+              <TextInput
+                style={styles.formInput}
+                value={password}
+                onChangeText={setPassword}
+                placeholder="Enter a password"
+                secureTextEntry
+                autoCapitalize="none"
+                editable={!isCreatingUser}
+              />
+
+              {!!createUserError && (
+                <Text style={styles.formError}>{createUserError}</Text>
+              )}
+
+              <View style={styles.modalActions}>
+                <Pressable
+                  accessibilityRole="button"
+                  style={[styles.modalButton, styles.cancelButton]}
+                  onPress={() => setIsCreateUserVisible(false)}
+                  disabled={isCreatingUser}
+                >
+                  <Text style={styles.cancelButtonText}>Cancel</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  style={[styles.modalButton, styles.submitButton, isCreatingUser && styles.disabledButton]}
+                  onPress={handleCreateUser}
+                  disabled={isCreatingUser}
+                >
+                  {isCreatingUser ? (
+                    <ActivityIndicator color="#FFFFFF" />
+                  ) : (
+                    <Text style={styles.submitButtonText}>Create user</Text>
+                  )}
+                </Pressable>
               </View>
             </View>
-          ))}
-        </View>
-        <Text style={styles.dataNote}>Showing sample users. Connect your user endpoint to load registered accounts.</Text>
-      </ScrollView>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </Modal>
 
       <View style={styles.bottomNav}>
         <Pressable style={styles.tab} onPress={() => router.push("/(user)/tracking")}><Text style={styles.tabText}>Home</Text></Pressable>
@@ -151,13 +295,29 @@ const styles = StyleSheet.create({
   statLabel: { fontSize: 12, fontWeight: "600" }, statValue: { fontSize: 30, fontWeight: "900", marginTop: 11 }, statFoot: { color: "#94A3B8", fontSize: 10, marginTop: 3 },
   sectionTitle: { color: "#172033", fontSize: 16, fontWeight: "800", marginBottom: 10 },
   actionCard: { minHeight: 78, backgroundColor: "#FFF", borderColor: "#E5EAF2", borderWidth: 1, borderRadius: 17, paddingHorizontal: 15, marginBottom: 9, flexDirection: "row", alignItems: "center" },
-  pressed: { opacity: 0.8 }, selectedCard: { borderColor: "#8B83D5", backgroundColor: "#FAFAFF" },
+  pressed: { opacity: 0.8 },
   actionIcon: { width: 40, height: 40, borderRadius: 13, alignItems: "center", justifyContent: "center", marginRight: 13 }, userIcon: { backgroundColor: "#F1F0FF" }, trackingIcon: { backgroundColor: "#EEF2FF" }, iconText: { color: "#5B50B8", fontSize: 25, fontWeight: "700", lineHeight: 28 },
   actionCopy: { flex: 1 }, actionTitle: { color: "#172033", fontWeight: "800", fontSize: 15 }, actionSubtitle: { color: "#64748B", fontSize: 12, marginTop: 4 }, chevron: { color: "#94A3B8", fontSize: 27, marginLeft: 8 },
   usersHeading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 15 }, userCount: { color: "#64748B", fontSize: 12, marginBottom: 10 },
   usersCard: { backgroundColor: "#FFF", borderWidth: 1, borderColor: "#E5EAF2", borderRadius: 17, paddingHorizontal: 14 },
+  emptyUsers: { color: "#64748B", fontSize: 13, paddingVertical: 18, textAlign: "center" },
   userRow: { minHeight: 70, flexDirection: "row", alignItems: "center", borderBottomColor: "#EEF1F6", borderBottomWidth: 1 }, lastUserRow: { borderBottomWidth: 0 }, avatar: { width: 39, height: 39, borderRadius: 20, backgroundColor: "#E8EDFF", alignItems: "center", justifyContent: "center", marginRight: 11 }, avatarText: { color: "#4F46A5", fontSize: 12, fontWeight: "800" },
   userDetails: { flex: 1 }, userName: { color: "#172033", fontSize: 13, fontWeight: "700" }, userEmail: { color: "#718096", fontSize: 11, marginTop: 4 }, statusBadge: { paddingHorizontal: 9, paddingVertical: 5, borderRadius: 15 }, activeBadge: { backgroundColor: "#DCFCE7" }, inactiveBadge: { backgroundColor: "#F1F5F9" }, statusText: { fontSize: 10, fontWeight: "700" }, activeText: { color: "#15803D" }, inactiveText: { color: "#64748B" },
   dataNote: { color: "#94A3B8", fontSize: 11, lineHeight: 16, marginTop: 10, marginBottom: 4 },
+  modalOverlay: { flex: 1, backgroundColor: "rgba(15, 23, 42, 0.55)" },
+  modalContent: { flexGrow: 1, justifyContent: "center", padding: 20 },
+  modalCard: { backgroundColor: "#FFFFFF", borderRadius: 22, padding: 20 },
+  modalTitle: { color: "#111827", fontSize: 22, fontWeight: "900" },
+  modalSubtitle: { color: "#64748B", fontSize: 13, marginTop: 5, marginBottom: 20 },
+  formLabel: { color: "#334155", fontSize: 13, fontWeight: "700", marginBottom: 7 },
+  formInput: { height: 48, borderWidth: 1, borderColor: "#DCE3ED", borderRadius: 12, paddingHorizontal: 13, color: "#172033", marginBottom: 15 },
+  formError: { color: "#DC2626", fontSize: 13, lineHeight: 18, marginBottom: 12 },
+  modalActions: { flexDirection: "row", gap: 10, marginTop: 5 },
+  modalButton: { flex: 1, minHeight: 46, borderRadius: 12, alignItems: "center", justifyContent: "center" },
+  cancelButton: { backgroundColor: "#F1F5F9" },
+  cancelButtonText: { color: "#334155", fontWeight: "700" },
+  submitButton: { backgroundColor: "#2563EB" },
+  disabledButton: { opacity: 0.7 },
+  submitButtonText: { color: "#FFFFFF", fontWeight: "700" },
   bottomNav: { flexDirection: "row", paddingVertical: 9, paddingHorizontal: 12, backgroundColor: "#FFF", borderTopWidth: 1, borderTopColor: "#E8EEF8" }, tab: { flex: 1, alignItems: "center", justifyContent: "center", minHeight: 46, borderRadius: 13 }, activeTab: { backgroundColor: "#DBEAFE" }, tabText: { color: "#64748B", fontSize: 14, fontWeight: "600" }, activeTabText: { color: "#2563EB", fontWeight: "800", fontSize: 14 },
 });
