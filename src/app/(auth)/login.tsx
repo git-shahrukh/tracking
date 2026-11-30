@@ -92,7 +92,8 @@ const login = useAuthStore((state) => state.login);
 
       // We will connect the actual login API here.
       await login(email.trim(), password);
-        router.replace("/tracking");
+        // The root route sends admins to the dashboard and other users to Home.
+        router.replace("/");
       Alert.alert(
         "Login UI Ready",
         "Connect your backend login API to continue."

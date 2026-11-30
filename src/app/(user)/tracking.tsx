@@ -1067,7 +1067,7 @@ import {
 } from "react-native";
 import { MaterialIcons } from "@expo/vector-icons";
 import * as Location from "expo-location";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useAuthStore } from "@/features/auth/store/auth.store";
 import {
   trackingApi,
@@ -1085,11 +1085,12 @@ const RED = "#DC2626";
 
 export default function TrackingScreen() {
   const router = useRouter();
+  const { tab } = useLocalSearchParams<{ tab?: string }>();
 
   const logout = useAuthStore((state) => state.logout);
   const user = useAuthStore((state) => state.user);
 
-  const [activeTab, setActiveTab] = useState<Tab>("home");
+  const [activeTab, setActiveTab] = useState<Tab>(tab === "profile" ? "profile" : "home");
   const [location, setLocation] =
     useState<Location.LocationObject | null>(null);
   const [locationStatus, setLocationStatus] =
@@ -1246,7 +1247,7 @@ export default function TrackingScreen() {
   const handleLogout = async () => {
     try {
       await logout();
-      router.replace("/login");
+      router.replace("/(auth)/login");
     } catch (error) {
       console.error("Logout failed:", error);
     }
@@ -1456,6 +1457,13 @@ export default function TrackingScreen() {
           >
             Profile
           </Text>
+        </Pressable>
+
+        <Pressable
+          style={styles.tabButton}
+          onPress={() => router.push("/(admin)/dashboard")}
+        >
+          <Text style={styles.tabText}>Dashboard</Text>
         </Pressable>
       </View>
     </View>

@@ -1,29 +1,28 @@
-import { api } from "../../../core/api/axios";
+import { api } from "@/core/api/client";
+import { API_ENDPOINTS } from "@/core/api/endpoints";
+import { AuthUser } from "@/features/auth/types/auth.types";
 
 export interface LoginPayload {
   email: string;
   password: string;
 }
 
-export interface AuthUser {
-  id: string;
-  name: string;
-  email: string;
-}
-
 export interface LoginResponse {
   success: boolean;
   message: string;
+  role?: string;
   data: {
     token: string;
     user: AuthUser;
+    /** Some APIs return the role beside user rather than inside it. */
+    role?: string;
   };
 }
 
 export const authApi = {
   login: async (payload: LoginPayload) => {
     const response = await api.post<LoginResponse>(
-      "/users/login",
+      API_ENDPOINTS.auth.login,
       payload
     );
 
@@ -31,7 +30,7 @@ export const authApi = {
   },
 
   logout: async () => {
-    const response = await api.post("/users/logout");
+    const response = await api.post(API_ENDPOINTS.auth.logout);
     return response.data;
   },
 };
