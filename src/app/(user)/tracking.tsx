@@ -1064,6 +1064,7 @@ import {
   ActivityIndicator,
   Platform,
   ScrollView,
+  TextInput,
 } from "react-native";
 import { MaterialIcons } from "@expo/vector-icons";
 import * as Location from "expo-location";
@@ -1073,6 +1074,7 @@ import {
   trackingApi,
   buildLocationPayload,
 } from "@/features/tracking/api/tracking.api";
+import { userApi } from "@/features/users/api/user.api";
 
 type Tab = "home" | "profile";
 
@@ -1099,6 +1101,12 @@ export default function TrackingScreen() {
 
   // NEW: true = tracking (green hand), false = stopped (red hand)
   const [isTracking, setIsTracking] = useState(true);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [passwordLoading, setPasswordLoading] = useState(false);
+  const [passwordError, setPasswordError] = useState("");
+  const [passwordSuccess, setPasswordSuccess] = useState("");
 
   const logoutScale = useRef(new Animated.Value(1)).current;
 
@@ -1243,6 +1251,37 @@ export default function TrackingScreen() {
   }, [isTracking]);
 
   const toggleTracking = () => setIsTracking((prev) => !prev);
+
+  const handleChangePassword = async () => {
+    setPasswordError("");
+    setPasswordSuccess("");
+
+    if (!user?.id) {
+      setPasswordError("Your authenticated user could not be identified.");
+      return;
+    }
+    if (!currentPassword || newPassword.length < 6) {
+      setPasswordError("Enter your current password and a new password of at least 6 characters.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError("The new password and confirmation do not match.");
+      return;
+    }
+
+    try {
+      setPasswordLoading(true);
+      await userApi.updatePassword(user.id, { currentPassword, newPassword });
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setPasswordSuccess("Password changed successfully.");
+    } catch (error) {
+      setPasswordError(error instanceof Error ? error.message : "Unable to change your password.");
+    } finally {
+      setPasswordLoading(false);
+    }
+  };
 
   const handleLogout = async () => {
     try {
@@ -1418,6 +1457,49 @@ export default function TrackingScreen() {
               <Text style={styles.profileValue}>
                 {displayUser?.email || "Not available"}
               </Text>
+
+              <View style={styles.passwordSection}>
+                <Text style={styles.profileInfo}>Change Password</Text>
+                <Text style={styles.passwordLabel}>Current password</Text>
+                <TextInput
+                  value={currentPassword}
+                  onChangeText={setCurrentPassword}
+                  secureTextEntry
+                  autoCapitalize="none"
+                  style={styles.passwordInput}
+                  placeholder="Enter current password"
+                  placeholderTextColor="#94A3B8"
+                />
+                <Text style={styles.passwordLabel}>New password</Text>
+                <TextInput
+                  value={newPassword}
+                  onChangeText={setNewPassword}
+                  secureTextEntry
+                  autoCapitalize="none"
+                  style={styles.passwordInput}
+                  placeholder="At least 6 characters"
+                  placeholderTextColor="#94A3B8"
+                />
+                <Text style={styles.passwordLabel}>Confirm new password</Text>
+                <TextInput
+                  value={confirmPassword}
+                  onChangeText={setConfirmPassword}
+                  secureTextEntry
+                  autoCapitalize="none"
+                  style={styles.passwordInput}
+                  placeholder="Repeat new password"
+                  placeholderTextColor="#94A3B8"
+                />
+                {Boolean(passwordError) && <Text style={styles.passwordError}>{passwordError}</Text>}
+                {Boolean(passwordSuccess) && <Text style={styles.passwordSuccess}>{passwordSuccess}</Text>}
+                <Pressable
+                  style={[styles.passwordButton, passwordLoading && styles.passwordButtonDisabled]}
+                  onPress={() => void handleChangePassword()}
+                  disabled={passwordLoading}
+                >
+                  {passwordLoading ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.passwordButtonText}>Change Password</Text>}
+                </Pressable>
+              </View>
             </View>
           </>
         )}
@@ -1459,12 +1541,6 @@ export default function TrackingScreen() {
           </Text>
         </Pressable>
 
-        <Pressable
-          style={styles.tabButton}
-          onPress={() => router.push("/admin/dashboard")}
-        >
-          <Text style={styles.tabText}>Dashboard</Text>
-        </Pressable>
       </View>
     </View>
   );
@@ -1687,6 +1763,61 @@ const styles = StyleSheet.create({
     color: "#0F172A",
     fontWeight: "600",
     marginTop: 4,
+  },
+  passwordSection: {
+    width: "100%",
+    marginTop: 26,
+    paddingTop: 22,
+    borderTopWidth: 1,
+    borderTopColor: "#E2E8F0",
+  },
+  passwordLabel: {
+    alignSelf: "flex-start",
+    fontSize: 12,
+    color: "#64748B",
+    marginTop: 12,
+    marginBottom: 6,
+  },
+  passwordInput: {
+    width: "100%",
+    minHeight: 48,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    borderRadius: 10,
+    backgroundColor: "#F8FAFC",
+    paddingHorizontal: 13,
+    color: "#0F172A",
+    fontSize: 14,
+  },
+  passwordError: {
+    alignSelf: "flex-start",
+    color: "#DC2626",
+    fontSize: 12,
+    lineHeight: 17,
+    marginTop: 12,
+  },
+  passwordSuccess: {
+    alignSelf: "flex-start",
+    color: "#16A34A",
+    fontSize: 12,
+    lineHeight: 17,
+    marginTop: 12,
+  },
+  passwordButton: {
+    minHeight: 48,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#2563EB",
+    borderRadius: 10,
+    marginTop: 16,
+  },
+  passwordButtonDisabled: {
+    opacity: 0.7,
+  },
+  passwordButtonText: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "700",
   },
   bottomNavigation: {
     flexDirection: "row",

@@ -6,13 +6,10 @@ import { AdminButton, AdminCard, AdminInput, AdminPage, DemoBadge, EmptyState, E
 import { ADMIN_COLORS, adminStyles } from "@/components/admin/adminTheme";
 import { getLiveLocations } from "@/features/admin/api/tracking.api";
 import { getUsers } from "@/features/admin/api/users.api";
-import { isAdminPreviewSessionActive, useAdminPreview } from "@/features/admin/context/admin-preview-context";
 import type { AdminUser, LiveLocation } from "@/features/admin/types";
 import { formatDateTime } from "@/features/admin/utils/dateUtils";
 
 export default function AdminLiveTrackingScreen() {
-  const { isSignedIn: previewSignedIn } = useAdminPreview();
-  const previewMode = previewSignedIn || isAdminPreviewSessionActive();
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [locations, setLocations] = useState<LiveLocation[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -73,20 +70,6 @@ export default function AdminLiveTrackingScreen() {
     return () => { active = false; };
   }, [loadLocations, selectedIds]);
 
-  useEffect(() => {
-    if (!previewMode) return undefined;
-    const timer = setInterval(() => {
-      setLocations((current) => current.map((location, index) => ({
-        ...location,
-        latitude: location.latitude + (index % 2 ? -0.00008 : 0.00008),
-        longitude: location.longitude + (index % 3 ? 0.00006 : -0.00006),
-        lastUpdatedAt: new Date().toISOString(),
-      })));
-      setLastRefresh(new Date().toISOString());
-    }, 8000);
-    return () => clearInterval(timer);
-  }, [previewMode]);
-
   const filteredUsers = useMemo(() => users.filter((user) => `${user.name} ${user.id}`.toLowerCase().includes(query.toLowerCase())), [users, query]);
   const visibleLocations = locations.filter((location) => selectedIds.includes(location.userId));
   const toggle = (id: string) => setSelectedIds((current) => current.includes(id) ? current.filter((value) => value !== id) : [...current, id]);
@@ -95,7 +78,7 @@ export default function AdminLiveTrackingScreen() {
   return (
     <AdminPage>
       <ScrollView contentContainerStyle={[adminStyles.pageScroll, styles.content]}>
-        <PageIntro eyebrow="Operations" title="Live Tracking" description={previewMode ? "See simulated location updates from the field team." : "Load the latest available location for selected users."} right={<DemoBadge label={previewMode ? "Simulated updates" : "Live API"} />} />
+        <PageIntro eyebrow="Operations" title="Live Tracking" description="Load the latest available location for selected users." right={<DemoBadge label="Live API" />} />
         {error ? <ErrorBanner message={error} /> : null}
         <View style={styles.layout}>
           <AdminCard style={styles.roster}>
@@ -116,7 +99,7 @@ export default function AdminLiveTrackingScreen() {
             {loading || locationsLoading ? <LoadingState label={loading ? "Preparing user list" : "Loading selected locations"} /> : visibleLocations.length ? <AdminMap height={510} liveLocations={locations} users={users} selectedLiveIds={selectedIds} /> : <EmptyState title="Select users to show locations" description="Choose one or more users from the roster." icon={<MapPinned size={20} color={ADMIN_COLORS.teal} />} />}
           </AdminCard>
         </View>
-        <View style={styles.footnote}><View style={styles.noteDot} /><Text style={styles.footnoteText}>{previewMode ? "Location updates are synthetic for preview testing. No GPS collection, WebSocket, or real-time backend connection is active." : "Locations are loaded from the admin latest-location API. No administrator GPS permission is requested."}</Text></View>
+        <View style={styles.footnote}><View style={styles.noteDot} /><Text style={styles.footnoteText}>Locations are loaded from the admin latest-location API. No administrator GPS permission is requested.</Text></View>
       </ScrollView>
     </AdminPage>
   );

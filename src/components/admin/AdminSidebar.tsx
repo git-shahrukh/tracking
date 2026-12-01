@@ -1,8 +1,9 @@
-import { BarChart3, History, LayoutDashboard, LogOut, MapPinned, PanelLeftClose, PanelLeftOpen, UserRound, UsersRound, X } from "lucide-react-native";
+import { BarChart3, FileUp, History, LayoutDashboard, LogOut, MapPinned, PanelLeftClose, PanelLeftOpen, UserRound, UsersRound, X } from "lucide-react-native";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { router, usePathname } from "expo-router";
 import { useAdminPreview } from "@/features/admin/context/admin-preview-context";
 import { useAuthStore } from "@/features/auth/store/auth.store";
+import { isSuperAdminRole } from "@/features/auth/utils/roles";
 import { ADMIN_COLORS } from "./adminTheme";
 
 const navItems = [
@@ -11,13 +12,15 @@ const navItems = [
   { path: "/admin/live-tracking", label: "Live Tracking", icon: MapPinned },
   { path: "/admin/history", label: "History", icon: History },
   { path: "/admin/sessions", label: "Sessions", icon: BarChart3 },
+  { path: "/admin/files", label: "Files", icon: FileUp },
   { path: "/admin/profile", label: "Profile", icon: UserRound },
 ] as const;
 
 export function AdminSidebar({ collapsed, onToggle, onClose, drawer = false }: { collapsed: boolean; onToggle: () => void; onClose?: () => void; drawer?: boolean }) {
   const pathname = usePathname();
   const { isSignedIn: previewSignedIn, signOut: signOutPreview } = useAdminPreview();
-  const logoutReal = useAuthStore((state) => state.logout);
+  const { logout: logoutReal, user } = useAuthStore();
+  const visibleNavItems = navItems.filter((item) => item.path !== "/admin/dashboard" || previewSignedIn || isSuperAdminRole(user?.role));
   const logout = async () => {
     if (previewSignedIn) await signOutPreview();
     else await logoutReal();
@@ -29,7 +32,7 @@ export function AdminSidebar({ collapsed, onToggle, onClose, drawer = false }: {
     <View style={[styles.sidebar, collapsed && !drawer && styles.sidebarCollapsed, drawer && styles.drawer]}>
       <View style={styles.brandRow}><View style={styles.brandMark}><MapPinned size={18} color={ADMIN_COLORS.white} /></View>{(!collapsed || drawer) && <View style={styles.brandCopy}><Text style={styles.brandTitle}>Tracking App</Text><Text style={styles.brandSubtitle}>Admin console</Text></View>}{drawer && <Pressable onPress={onClose} style={styles.iconButton}><X size={18} color={ADMIN_COLORS.muted} /></Pressable>}</View>
       {(!collapsed || drawer) && <Text style={styles.sectionLabel}>Workspace</Text>}
-      <View style={styles.nav}>{navItems.map(({ path, label, icon: Icon }) => { const active = pathname === path || pathname.startsWith(`${path}/`); return <Pressable key={path} accessibilityRole="button" onPress={() => { router.push(path); onClose?.(); }} style={({ pressed }) => [styles.navItem, active && styles.navItemActive, pressed && { opacity: 0.76 }]}><Icon size={17} color={active ? ADMIN_COLORS.blue : "#7E8D99"} />{(!collapsed || drawer) && <Text style={[styles.navLabel, active && styles.navLabelActive]}>{label}</Text>}</Pressable>; })}</View>
+      <View style={styles.nav}>{visibleNavItems.map(({ path, label, icon: Icon }) => { const active = pathname === path || pathname.startsWith(`${path}/`); return <Pressable key={path} accessibilityRole="button" onPress={() => { router.push(path); onClose?.(); }} style={({ pressed }) => [styles.navItem, active && styles.navItemActive, pressed && { opacity: 0.76 }]}><Icon size={17} color={active ? ADMIN_COLORS.blue : "#7E8D99"} />{(!collapsed || drawer) && <Text style={[styles.navLabel, active && styles.navLabelActive]}>{label}</Text>}</Pressable>; })}</View>
       <View style={styles.bottom}><Pressable onPress={onToggle} style={styles.navItem}><>{collapsed && !drawer ? <PanelLeftOpen size={17} color="#7E8D99" /> : <PanelLeftClose size={17} color="#7E8D99" />}</>{(!collapsed || drawer) && <Text style={styles.navLabel}>{collapsed ? "Expand sidebar" : "Collapse sidebar"}</Text>}</Pressable><Pressable onPress={logout} style={[styles.navItem, styles.logout]}><LogOut size={17} color={ADMIN_COLORS.red} />{(!collapsed || drawer) && <Text style={[styles.navLabel, { color: ADMIN_COLORS.red }]}>Logout</Text>}</Pressable>{previewSignedIn && (!collapsed || drawer) && <View style={styles.demo}><View style={styles.demoDot} /><Text style={styles.demoText}>Preview mode active</Text></View>}</View>
     </View>
   );

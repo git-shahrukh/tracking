@@ -12,6 +12,7 @@ const titles: Record<string, string> = {
   "/admin/live-tracking": "Live Tracking",
   "/admin/history": "History",
   "/admin/sessions": "Sessions",
+  "/admin/files": "Files",
   "/admin/profile": "Profile",
 };
 
