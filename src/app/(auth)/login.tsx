@@ -1,27 +1,29 @@
 
-import React, { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import {
-  View,
+  ActivityIndicator,
+  Animated,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
   Text,
   TextInput,
-  StyleSheet,
-  Animated,
-  Pressable,
-  KeyboardAvoidingView,
-  ScrollView,
-  Platform,
-  ActivityIndicator,
-  Alert,
+  View,
 } from "react-native";
 
-import { SafeAreaView } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
+import { isAdminPreviewCredential, isAdminPreviewEnabled } from "@/features/admin/config/admin-preview";
+import { useAdminPreview } from "@/features/admin/context/admin-preview-context";
 import { useAuthStore } from "@/features/auth/store/auth.store";
+import { useRouter } from "expo-router";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function LoginScreen() {
     const router = useRouter();
 const login = useAuthStore((state) => state.login);
+  const { signIn: signInAdminPreview } = useAdminPreview();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -29,9 +31,9 @@ const login = useAuthStore((state) => state.login);
   const [error, setError] = useState("");
 
   // Animation values
-  const fadeAnim = useRef(new Animated.Value(0)).current;
-  const slideAnim = useRef(new Animated.Value(40)).current;
-  const floatAnim = useRef(new Animated.Value(0)).current;
+  const [fadeAnim] = useState(() => new Animated.Value(0));
+  const [slideAnim] = useState(() => new Animated.Value(40));
+  const [floatAnim] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
     // Entry animation
@@ -90,14 +92,15 @@ const login = useAuthStore((state) => state.login);
     try {
       setLoading(true);
 
-      // We will connect the actual login API here.
+      if (isAdminPreviewCredential(email, password)) {
+        await signInAdminPreview();
+        router.replace("/admin/dashboard");
+        return;
+      }
+
       await login(email.trim(), password);
-        // The root route sends admins to the dashboard and other users to Home.
-        router.replace("/");
-      Alert.alert(
-        "Login UI Ready",
-        "Connect your backend login API to continue."
-      );
+      const authenticatedUser = useAuthStore.getState().user;
+      router.replace(authenticatedUser?.role?.trim().toLowerCase() === "admin" ? "/admin/dashboard" : "/tracking");
     } catch (err: any) {
       setError(
         err.response?.data?.message ||
@@ -250,6 +253,12 @@ const login = useAuthStore((state) => state.login);
                   </Text>
                 )}
               </Pressable>
+
+              {isAdminPreviewEnabled && (
+                <Text style={styles.previewHint}>
+                  Development admin preview: admin@trackingapp.test / TrackAdmin@2026
+                </Text>
+              )}
 
               {/* Security message */}
               <View style={styles.security}>
@@ -458,6 +467,14 @@ const styles = StyleSheet.create({
   securityText: {
     color: "#64748B",
     fontSize: 11,
+  },
+
+  previewHint: {
+    color: "#9A6A2F",
+    fontSize: 10,
+    lineHeight: 15,
+    textAlign: "center",
+    marginTop: 12,
   },
 
   footer: {

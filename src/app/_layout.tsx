@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Stack } from "expo-router";
 import { useAuthStore } from "@/features/auth/store/auth.store";
+import { AdminPreviewProvider } from "@/features/admin/context/admin-preview-context";
 
 export default function RootLayout() {
   const restoreSession = useAuthStore(
@@ -11,5 +12,5 @@ export default function RootLayout() {
     restoreSession();
   }, [restoreSession]);
 
-  return <Stack screenOptions={{ headerShown: false }} />;
+  return <AdminPreviewProvider><Stack screenOptions={{ headerShown: false }} /></AdminPreviewProvider>;
 }

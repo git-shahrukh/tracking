@@ -9,5 +9,9 @@ export const API_ENDPOINTS = {
   },
   tracking: {
     locations: "/tracking/locations",
+    latestUserLocation: (userId: string) => `/tracking/users/${encodeURIComponent(userId)}/location`,
+  },
+  admin: {
+    users: "/users",
   },
 } as const;

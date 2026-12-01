@@ -1,0 +1,27 @@
+.admin-map-web { position: relative; width: 100%; overflow: hidden; border-radius: 12px; background: #dfe8e6; }
+.admin-map-web-canvas { width: 100%; height: 100%; }
+.admin-map-web .leaflet-container { width: 100%; height: 100%; font: inherit; }
+.admin-map-web .leaflet-control-attribution { font-size: 9px; }
+.admin-map-loading { position: absolute; inset: 0; z-index: 500; display: grid; place-items: center; color: #18313a; background: rgba(244,248,247,.72); font-size: 12px; }
+.admin-map-web-controls { position: absolute; z-index: 600; right: 13px; top: 13px; display: flex; flex-direction: column; overflow: hidden; border: 1px solid rgba(205,218,220,.9); border-radius: 7px; background: rgba(255,255,255,.96); box-shadow: 0 3px 9px rgba(28,50,56,.12); }
+.admin-map-web-controls button { width: 33px; height: 31px; border: 0; background: transparent; color: #385c63; display: grid; place-items: center; cursor: pointer; }
+.admin-map-web-controls button:hover { background: #eff6f5; color: #125c63; }
+.admin-map-web-controls button:disabled { color: #aab5bd; cursor: not-allowed; }
+.admin-map-web-controls span { width: 20px; height: 1px; margin: 0 auto; background: #e2e9ea; }
+.admin-map-web-attribution { position: absolute; z-index: 600; right: 5px; bottom: 4px; display: flex; align-items: center; gap: 2px; padding: 2px 4px; color: #50676d; background: rgba(255,255,255,.78); font-size: 8px; }
+.admin-marker, .admin-direction-arrow, .admin-live-marker { border: 0; background: transparent; }
+.admin-marker span { display: grid; place-items: center; border: 2px solid white; color: white; font-size: 9px; font-weight: 800; box-shadow: 0 2px 5px rgba(0,0,0,.3); }
+.admin-marker .point { width: 10px; height: 10px; border-radius: 50%; background: var(--marker-color); }
+.admin-marker .start, .admin-marker .end { width: 25px; height: 30px; border-radius: 14px 14px 14px 2px; transform: rotate(-45deg); background: var(--marker-color); }
+.admin-marker .end { background: #ba4944; }
+.admin-marker .start, .admin-marker .end { color: transparent; }
+.admin-direction-arrow span { display: block; color: var(--arrow-color); font-size: 18px; text-shadow: 0 0 2px white; transform-origin: center; }
+.admin-live-marker span { display: grid; place-items: center; width: 27px; height: 27px; border: 3px solid white; border-radius: 50% 50% 50% 3px; background: var(--live-color); transform: rotate(-45deg); box-shadow: 0 2px 6px rgba(26,44,60,.35); }
+.admin-live-marker span i { width: 7px; height: 7px; border-radius: 50%; background: white; transform: rotate(45deg); }
+.admin-popup { min-width: 190px; color: #18313a; font-size: 10px; }
+.admin-popup strong, .admin-popup b { display: block; }
+.admin-popup strong { color: #125c63; font-size: 12px; }
+.admin-popup b { margin-top: 3px; color: #87969b; }
+.admin-popup dl { display: grid; grid-template-columns: 76px 1fr; gap: 5px 8px; margin: 10px 0 0; padding-top: 8px; border-top: 1px solid #edf1f1; }
+.admin-popup dt { color: #8a999e; }
+.admin-popup dd { margin: 0; font-weight: 700; text-align: right; }
