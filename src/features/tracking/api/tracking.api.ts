@@ -38,7 +38,8 @@
 //   },
 // };
 import * as Location from "expo-location";
-import { api } from "@/core/api/axios";
+import { api } from "@/core/api/client";
+import { API_ENDPOINTS } from "@/core/api/endpoints";
 
 export interface SendLocationPayload {
   userId: string;
@@ -75,7 +76,7 @@ export const buildLocationPayload = (
 export const trackingApi = {
   sendLocation: async (payload: SendLocationPayload) => {
     console.log("Sending location payload:", payload);
-    const response = await api.post("/tracking/locations", payload);
+    const response = await api.post(API_ENDPOINTS.tracking.locations, payload);
     return response.data;
   },
 };

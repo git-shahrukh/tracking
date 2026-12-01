@@ -1,6 +1,6 @@
 import { create } from "zustand";
-import { AuthUser } from "../api/auth.api";
 import { authApi } from "../api/auth.api";
+import { AuthUser } from "../types/auth.types";
 import { secureStorage } from "../../../core/storage/secure-storage";
 
 interface AuthState {
@@ -20,12 +20,16 @@ export const useAuthStore = create<AuthState>((set) => ({
 
   login: async (email, password) => {
     const result = await authApi.login({ email, password });
+    const user = {
+      ...result.data.user,
+      role: result.data.user.role ?? result.data.role ?? result.role,
+    };
 
     await secureStorage.saveToken(result.data.token);
-    await secureStorage.saveUser(result.data.user);
+    await secureStorage.saveUser(user);
 
     set({
-      user: result.data.user,
+      user,
       isAuthenticated: true,
     });
   },

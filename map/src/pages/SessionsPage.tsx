@@ -1,0 +1,32 @@
+import { CalendarDays, ChevronLeft, ChevronRight, Eye, Filter, MapPinned, Search, X } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { getSessions, type SessionFilters } from '../services/sessionService'
+import { getUsers } from '../services/userService'
+import type { TrackingSession, User } from '../types/tracking'
+import { formatDateTime, toDateInputValue } from '../utils/dateUtils'
+
+function formatDuration(minutes: number) { return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)}h ${minutes % 60}m` }
+
+export function SessionsPage() {
+  const navigate = useNavigate()
+  const [sessions, setSessions] = useState<TrackingSession[]>([])
+  const [users, setUsers] = useState<User[]>([])
+  const [filters, setFilters] = useState<SessionFilters>({ search: '', userId: 'all', status: 'all' })
+  const [dateRange, setDateRange] = useState({ fromDate: '', toDate: toDateInputValue() })
+  const [page, setPage] = useState(1)
+  const [selected, setSelected] = useState<TrackingSession | null>(null)
+  const [loading, setLoading] = useState(true)
+  const perPage = 7
+
+  const load = async (nextFilters = filters, nextDates = dateRange) => { setLoading(true); const next = await getSessions({ ...nextFilters, ...nextDates }); setSessions(next); setLoading(false) }
+  useEffect(() => { Promise.all([getUsers(), getSessions()]).then(([nextUsers, nextSessions]) => { setUsers(nextUsers); setSessions(nextSessions) }).finally(() => setLoading(false)) }, [])
+  const visible = sessions.slice((page - 1) * perPage, page * perPage)
+  const pageCount = Math.max(1, Math.ceil(sessions.length / perPage))
+  const updateFilters = (next: SessionFilters) => { setFilters(next); setPage(1); void load(next, dateRange) }
+  const updateDates = (next: { fromDate: string; toDate: string }) => { setDateRange(next); setPage(1); void load(filters, next) }
+
+  return (
+    <div className="module-page sessions-page"><div className="page-toolbar"><div><span className="dashboard-kicker">Operations</span><h2>Sessions</h2><p>Browse completed tracking sessions and open any route on the history map.</p></div><span className="module-count">{sessions.length} sessions</span></div><section className="table-panel"><div className="sessions-filter-row"><div className="table-search"><Search size={16} /><input placeholder="Search session ID or user" value={filters.search} onChange={(event) => updateFilters({ ...filters, search: event.target.value })} /></div><div className="table-filter"><Filter size={15} /><select value={filters.userId} onChange={(event) => updateFilters({ ...filters, userId: event.target.value })} aria-label="Filter sessions by user"><option value="all">All users</option>{users.map((user) => <option value={user.id} key={user.id}>{user.name}</option>)}</select></div><div className="table-filter"><select value={filters.status} onChange={(event) => updateFilters({ ...filters, status: event.target.value })} aria-label="Filter sessions by status"><option value="all">All statuses</option><option value="Completed">Completed</option><option value="Active">Active</option></select></div><div className="session-date-filter"><CalendarDays size={15} /><input type="date" max={toDateInputValue()} value={dateRange.fromDate} onChange={(event) => updateDates({ ...dateRange, fromDate: event.target.value })} /><span>to</span><input type="date" max={toDateInputValue()} value={dateRange.toDate} onChange={(event) => updateDates({ ...dateRange, toDate: event.target.value })} /></div></div><div className="table-scroll"><table className="data-table session-table"><thead><tr><th>Session</th><th>User</th><th>Start</th><th>End</th><th>Duration</th><th>Distance</th><th>Points</th><th>Status</th><th>Actions</th></tr></thead><tbody>{loading && <tr><td colSpan={9} className="table-empty">Loading sessions…</td></tr>}{!loading && visible.map((session) => <tr key={session.id}><td><code className="session-code">{session.id}</code></td><td><strong>{session.userName}</strong></td><td>{formatDateTime(session.startAt)}</td><td>{formatDateTime(session.endAt)}</td><td>{formatDuration(session.durationMinutes)}</td><td>{session.estimatedDistanceKm.toFixed(1)} km</td><td>{session.locationPoints}</td><td><span className={`status-pill ${session.status.toLowerCase()}`}><i />{session.status}</span></td><td><div className="row-actions"><button type="button" title="View session details" onClick={() => setSelected(session)}><Eye size={15} /></button><button type="button" title="View session on map" onClick={() => navigate('/history', { state: { sessionId: session.id } })}><MapPinned size={15} /></button></div></td></tr>)}{!loading && !visible.length && <tr><td colSpan={9} className="table-empty">No sessions match your filters.</td></tr>}</tbody></table></div><div className="table-footer"><span>Showing {sessions.length ? (page - 1) * perPage + 1 : 0}–{Math.min(page * perPage, sessions.length)} of {sessions.length}</span><div className="pagination"><button type="button" disabled={page === 1} onClick={() => setPage((value) => value - 1)}><ChevronLeft size={15} /></button><span>Page {page} of {pageCount}</span><button type="button" disabled={page >= pageCount} onClick={() => setPage((value) => value + 1)}><ChevronRight size={15} /></button></div></div></section><div className="module-footnote">Session records are derived from continuous synthetic GPS segments. Select “View on map” to inspect the original points without road snapping.</div>{selected && <div className="detail-drawer-backdrop" onClick={() => setSelected(null)}><aside className="detail-drawer session-drawer" onClick={(event) => event.stopPropagation()}><div className="drawer-heading"><div><span className="drawer-session-icon"><MapPinned size={18} /></span><div><h3>Session details</h3><span>{selected.id}</span></div></div><button type="button" onClick={() => setSelected(null)}><X size={18} /></button></div><div className="drawer-info"><div><small>User</small><strong>{selected.userName}</strong></div><div><small>Timeline</small><strong>{formatDateTime(selected.startAt)} – {formatDateTime(selected.endAt)}</strong></div><div><small>Distance / points</small><strong>{selected.estimatedDistanceKm.toFixed(1)} km · {selected.locationPoints} points</strong></div></div><button type="button" className="drawer-primary" onClick={() => navigate('/history', { state: { sessionId: selected.id } })}>View on map <MapPinned size={15} /></button></aside></div>}</div>
+  )
+}
