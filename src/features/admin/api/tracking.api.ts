@@ -1,9 +1,6 @@
 import { api } from "@/core/api/client";
 import { API_ENDPOINTS } from "@/core/api/endpoints";
-import { isAdminPreviewSessionActive } from "../context/admin-preview-context";
-import { liveLocations, locationRecords } from "../mocks/data";
 import type { LiveLocation, LocationRecord, TrackingFilters } from "../types";
-import { dateKey } from "../utils/dateUtils";
 
 interface LatestLocationApiResponse {
   success: boolean;
@@ -19,21 +16,38 @@ interface LatestLocationApiResponse {
   };
 }
 
-function mapLatestLocation(
-  requestedUserId: string,
-  response: LatestLocationApiResponse,
-): LiveLocation | undefined {
+interface LocationHistoryApiResponse {
+  success: boolean;
+  locations?: {
+    id: string;
+    userId: string;
+    latitude: number;
+    longitude: number;
+    speed?: number | null;
+    heading?: number | null;
+    accuracy?: number | null;
+    recordedAt: string;
+    sessionId?: string | null;
+  }[];
+}
+
+interface BatchLatestLocationsApiResponse {
+  success: boolean;
+  data?: Record<string, NonNullable<LatestLocationApiResponse["data"]>>;
+}
+
+function isValidCoordinate(latitude: number, longitude: number) {
+  return Number.isFinite(latitude)
+    && Number.isFinite(longitude)
+    && latitude >= -90
+    && latitude <= 90
+    && longitude >= -180
+    && longitude <= 180;
+}
+
+function mapLatestLocation(requestedUserId: string, response: LatestLocationApiResponse): LiveLocation | undefined {
   const location = response.data;
-  const hasValidCoordinates = Boolean(
-    location
-    && Number.isFinite(location.latitude)
-    && Number.isFinite(location.longitude)
-    && location.latitude >= -90
-    && location.latitude <= 90
-    && location.longitude >= -180
-    && location.longitude <= 180,
-  );
-  if (!response.success || !location || !hasValidCoordinates) return undefined;
+  if (!response.success || !location || !isValidCoordinate(location.latitude, location.longitude)) return undefined;
 
   return {
     userId: location.userId || requestedUserId,
@@ -48,36 +62,57 @@ function mapLatestLocation(
   };
 }
 
+function mapLocationRecord(record: NonNullable<LocationHistoryApiResponse["locations"]>[number]): LocationRecord | undefined {
+  if (!isValidCoordinate(record.latitude, record.longitude)) return undefined;
+  return {
+    id: record.id,
+    userId: record.userId,
+    latitude: record.latitude,
+    longitude: record.longitude,
+    timestamp: record.recordedAt,
+    sessionId: record.sessionId ?? undefined,
+    speed: record.speed != null && record.speed >= 0 ? record.speed : undefined,
+    accuracy: record.accuracy != null && record.accuracy >= 0 ? record.accuracy : undefined,
+  };
+}
+
 export async function getLiveLocations(userIds: string[] = []): Promise<LiveLocation[]> {
-  if (isAdminPreviewSessionActive()) {
-    return liveLocations
-      .filter((location) => !userIds.length || userIds.includes(location.userId))
-      .map((location) => ({ ...location }));
-  }
+  return getLiveLocationsBatch(userIds);
+}
 
+export async function getLiveLocationsBatch(userIds: string[] = []): Promise<LiveLocation[]> {
   if (!userIds.length) return [];
-
-  const results = await Promise.allSettled(userIds.map(async (userId) => {
-    const response = await api.get<LatestLocationApiResponse>(API_ENDPOINTS.tracking.latestUserLocation(userId));
-    return mapLatestLocation(userId, response.data);
-  }));
-  const locations = results.flatMap((result) => result.status === "fulfilled" && result.value ? [result.value] : []);
-  if (!locations.length && results.some((result) => result.status === "rejected")) {
-    throw new Error("Unable to load the selected users' latest locations.");
+  const response = await api.get<BatchLatestLocationsApiResponse>(API_ENDPOINTS.tracking.batchLatestLocations, {
+    params: { userIds: userIds.join(",") },
+  });
+  if (!response.data.success || !response.data.data) {
+    throw new Error("The batch latest-location endpoint returned an unavailable response.");
   }
-  return locations;
+  return Object.entries(response.data.data)
+    .map(([requestedUserId, data]) => mapLatestLocation(requestedUserId, { success: true, data }))
+    .filter((location): location is LiveLocation => Boolean(location));
 }
 
 export async function getLocationHistory(filters: TrackingFilters): Promise<LocationRecord[]> {
-  if (!isAdminPreviewSessionActive()) {
-    throw new Error("Location history API is not configured yet.");
+  if (!filters.userIds.length) return [];
+
+  const results = await Promise.allSettled(filters.userIds.map(async (userId) => {
+    const response = await api.get<LocationHistoryApiResponse>(API_ENDPOINTS.tracking.history(userId), {
+      params: {
+        page: 1,
+        limit: 100,
+        startDate: filters.fromDate,
+        endDate: filters.toDate,
+      },
+    });
+    if (!response.data.success) throw new Error("The location history endpoint returned an unavailable response.");
+    return (response.data.locations ?? []).map(mapLocationRecord).filter((record): record is LocationRecord => Boolean(record));
+  }));
+  const records = results.flatMap((result) => result.status === "fulfilled" ? result.value : []);
+  if (!records.length && results.some((result) => result.status === "rejected")) {
+    throw new Error("Unable to load location history for the selected users.");
   }
-  return locationRecords
-    .filter((record) => {
-      const key = dateKey(record.timestamp);
-      return filters.userIds.includes(record.userId) && key >= filters.fromDate && key <= filters.toDate;
-    })
-    .map((record) => ({ ...record }));
+  return records.sort((left, right) => new Date(left.timestamp).getTime() - new Date(right.timestamp).getTime());
 }
 
 export async function getTrackingUsers() {

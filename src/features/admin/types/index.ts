@@ -55,7 +55,7 @@ export interface DashboardStats {
   totalUsers: number;
   activeUsers: number;
   trackingUsers: number;
-  totalSessions: number;
+  totalSessions: number | null;
 }
 
 export interface AdminProfile {

@@ -18,7 +18,11 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.shahrukhshaikh.tracking"
+      "package": "com.shahrukhshaikh.tracking",
+      "permissions": [
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION"
+      ]
     },
     "web": {
       "output": "server",
@@ -63,9 +67,9 @@
         }
       },
       "eas": {
-        "projectId": "ecbd6115-f772-42e1-a78c-743cc1b8143d"
+        "projectId": "c3a7a279-1c4d-4c7c-954a-dc44cfd6d7e9"
       }
     },
-    "owner": "atharvabuilds"
+    "owner": "aniruddh47"
   }
 }

@@ -17,6 +17,7 @@ import {
 import { isAdminPreviewCredential, isAdminPreviewEnabled } from "@/features/admin/config/admin-preview";
 import { useAdminPreview } from "@/features/admin/context/admin-preview-context";
 import { useAuthStore } from "@/features/auth/store/auth.store";
+import { isSuperAdminRole } from "@/features/auth/utils/roles";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -100,7 +101,7 @@ const login = useAuthStore((state) => state.login);
 
       await login(email.trim(), password);
       const authenticatedUser = useAuthStore.getState().user;
-      router.replace(authenticatedUser?.role?.trim().toLowerCase() === "admin" ? "/admin/dashboard" : "/tracking");
+      router.replace(isSuperAdminRole(authenticatedUser?.role) ? "/admin/dashboard" : authenticatedUser?.role?.trim().toLowerCase() === "admin" ? "/admin/users" : "/tracking");
     } catch (err: any) {
       setError(
         err.response?.data?.message ||

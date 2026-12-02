@@ -9,7 +9,7 @@ export function AdminDateRangePicker({ fromDate, toDate, onChange, onRangeChange
   const [pickerField, setPickerField] = useState<"fromDate" | "toDate" | null>(null);
   const today = toDateInputValue();
   const dateError = fromDate > toDate ? "From date cannot be later than the To date." : undefined;
-  const futureError = isFutureDate(fromDate) || isFutureDate(toDate) ? "Future dates are not available in preview data." : undefined;
+  const futureError = isFutureDate(fromDate) || isFutureDate(toDate) ? "Future dates are not available." : undefined;
   const error = dateError ?? futureError;
   const showPicker = (field: "fromDate" | "toDate") => { if (Platform.OS !== "web") setPickerField(field); };
   const handlePicker = (_event: DateTimePickerEvent, date?: Date) => { if (date && pickerField) onChange(pickerField, toDateInputValue(date)); setPickerField(null); };

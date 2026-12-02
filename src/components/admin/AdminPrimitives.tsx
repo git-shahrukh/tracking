@@ -58,11 +58,11 @@ export function AdminButton({
   );
 }
 
-export function AdminInput({ value, onChangeText, placeholder, left, keyboardType = "default", accessibilityLabel }: { value: string; onChangeText: (value: string) => void; placeholder?: string; left?: ReactNode; keyboardType?: "default" | "email-address" | "numeric"; accessibilityLabel?: string }) {
+export function AdminInput({ value, onChangeText, placeholder, left, keyboardType = "default", accessibilityLabel, secureTextEntry = false }: { value: string; onChangeText: (value: string) => void; placeholder?: string; left?: ReactNode; keyboardType?: "default" | "email-address" | "numeric"; accessibilityLabel?: string; secureTextEntry?: boolean }) {
   return (
     <View style={styles.inputWrap}>
       {left}
-      <TextInput accessibilityLabel={accessibilityLabel} value={value} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor="#94A5B8" keyboardType={keyboardType} autoCapitalize="none" style={styles.input} />
+      <TextInput accessibilityLabel={accessibilityLabel} value={value} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor="#94A5B8" keyboardType={keyboardType} autoCapitalize="none" secureTextEntry={secureTextEntry} style={styles.input} />
     </View>
   );
 }
