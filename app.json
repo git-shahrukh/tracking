@@ -11,6 +11,7 @@
       "icon": "./assets/expo.icon"
     },
     "android": {
+      "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -67,9 +68,9 @@
         }
       },
       "eas": {
-        "projectId": "c3a7a279-1c4d-4c7c-954a-dc44cfd6d7e9"
+        "projectId": "ecbd6115-f772-42e1-a78c-743cc1b8143d"
       }
     },
-    "owner": "aniruddh47"
+    "owner": "atharvabuilds"
   }
 }

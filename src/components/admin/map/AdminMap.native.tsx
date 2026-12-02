@@ -1,58 +1,125 @@
-import { MapPin, Minus, Plus, RotateCcw, Scan } from "lucide-react-native";
-import { Fragment, useMemo, useRef } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
-import MapView, { Callout, Marker, Polyline, UrlTile } from "react-native-maps";
+import { useMemo } from "react";
+import { StyleSheet, View } from "react-native";
+import { WebView } from "react-native-webview";
 import type { AdminMapProps } from "./AdminMap.types";
-import type { AdminUser, LocationRecord } from "@/features/admin/types";
-import { ADMIN_COLORS } from "../adminTheme";
-import { GOA_CENTER, isValidCoordinate } from "@/features/admin/utils/mapUtils";
+import { GOA_CENTER } from "@/features/admin/utils/mapUtils";
 
 export function AdminMap({ routes = [], visibleIds = [], liveLocations = [], users = [], selectedLiveIds = [], onSelectLive, height = 390 }: AdminMapProps) {
-  const mapRef = useRef<MapView | null>(null);
   const visibleRoutes = useMemo(() => routes.filter((route) => visibleIds.includes(route.user.id)), [routes, visibleIds]);
-  const routePoints = useMemo(() => visibleRoutes.flatMap((route) => route.segments.flatMap((segment) => segment.points.filter(isValidCoordinate).map((point) => ({ latitude: point.latitude, longitude: point.longitude })))), [visibleRoutes]);
-  const livePoints = useMemo(() => liveLocations.filter((location) => !selectedLiveIds.length || selectedLiveIds.includes(location.userId)).map((location) => ({ latitude: location.latitude, longitude: location.longitude })), [liveLocations, selectedLiveIds]);
-  const allPoints = [...routePoints, ...livePoints];
+  const visibleLocations = useMemo(
+    () => liveLocations.filter((location) => !selectedLiveIds.length || selectedLiveIds.includes(location.userId)),
+    [liveLocations, selectedLiveIds],
+  );
+  const html = useMemo(
+    () => createMapHtml(visibleRoutes, visibleLocations, users),
+    [visibleRoutes, visibleLocations, users],
+  );
 
-  const fitMap = () => { if (allPoints.length) mapRef.current?.fitToCoordinates(allPoints, { edgePadding: { top: 48, right: 48, bottom: 48, left: 48 }, animated: true }); };
-  const resetMap = () => mapRef.current?.animateToRegion({ latitude: GOA_CENTER[0], longitude: GOA_CENTER[1], latitudeDelta: 0.12, longitudeDelta: 0.12 });
-
-  return <View style={[styles.frame, { height }]}>
-    <MapView ref={mapRef} style={styles.map} initialRegion={{ latitude: GOA_CENTER[0], longitude: GOA_CENTER[1], latitudeDelta: 0.12, longitudeDelta: 0.12 }} mapType="none">
-      <UrlTile urlTemplate="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" maximumZ={19} flipY={false} />
-      {visibleRoutes.map((route) => <Fragment key={route.user.id}>
-        {route.segments.map((segment, segmentIndex) => <Fragment key={`${route.user.id}-${segmentIndex}`}>
-          {segment.points.length > 1 && <Polyline coordinates={segment.points.map((point) => ({ latitude: point.latitude, longitude: point.longitude }))} strokeColor={route.color} strokeWidth={4} />}
-          {segment.arrows.map((arrow, index) => <Marker key={`${route.user.id}-arrow-${segmentIndex}-${index}`} coordinate={{ latitude: arrow.position[0], longitude: arrow.position[1] }} tracksViewChanges={false}><View style={[styles.arrow, { transform: [{ rotate: `${arrow.angle}deg` }] }]}><Text style={{ color: route.color }}>➜</Text></View></Marker>)}
-        </Fragment>)}
-        {route.records.filter(isValidCoordinate).map((record, index, records) => <Marker key={record.id} coordinate={{ latitude: record.latitude, longitude: record.longitude }} tracksViewChanges={false}><View style={[styles.routeMarker, index === 0 && styles.startMarker, index === records.length - 1 && styles.endMarker]}><Text style={styles.markerText}>{index === 0 ? "S" : index === records.length - 1 ? "E" : ""}</Text></View><Callout><LocationCallout user={route.user} record={record} /></Callout></Marker>)}
-      </Fragment>)}
-      {liveLocations.filter((location) => !selectedLiveIds.length || selectedLiveIds.includes(location.userId)).map((location, index) => { const user = users.find((item) => item.id === location.userId); return <Marker key={`live-${location.userId}`} coordinate={{ latitude: location.latitude, longitude: location.longitude }} tracksViewChanges={false} onPress={() => onSelectLive?.(location.userId)}><View style={[styles.liveMarker, { backgroundColor: index % 2 ? ADMIN_COLORS.orange : ADMIN_COLORS.blue }]}><MapPin size={16} color={ADMIN_COLORS.white} /></View><Callout><View style={styles.callout}><Text style={styles.calloutTitle}>{user?.name ?? location.userId}</Text><Text style={styles.calloutStrong}>{location.status} · {location.lastUpdatedAt.slice(11, 16)} IST</Text><Text style={styles.calloutBody}>Coordinates {location.latitude.toFixed(5)}, {location.longitude.toFixed(5)}</Text>{location.speed !== undefined && <Text style={styles.calloutBody}>Speed {location.speed} km/h</Text>}{location.sessionId && <Text style={styles.calloutBody}>Session {location.sessionId}</Text>}</View></Callout></Marker>; })}
-    </MapView>
-    <View style={styles.controls}><Pressable onPress={() => mapRef.current?.getCamera().then((camera) => mapRef.current?.animateCamera({ ...camera, zoom: (camera.zoom ?? 12) + 1 }))} style={styles.control}><Plus size={15} color={ADMIN_COLORS.ink} /></Pressable><Pressable onPress={() => mapRef.current?.getCamera().then((camera) => mapRef.current?.animateCamera({ ...camera, zoom: Math.max(2, (camera.zoom ?? 12) - 1) }))} style={styles.control}><Minus size={15} color={ADMIN_COLORS.ink} /></Pressable><View style={styles.controlDivider} /><Pressable onPress={fitMap} disabled={!allPoints.length} style={styles.control}><Scan size={15} color={allPoints.length ? ADMIN_COLORS.teal : "#AAB5BD"} /></Pressable><Pressable onPress={resetMap} style={styles.control}><RotateCcw size={15} color={ADMIN_COLORS.ink} /></Pressable></View>
-    <Text style={styles.attribution}>© OpenStreetMap contributors</Text>
-  </View>;
+  return (
+    <View style={[styles.frame, { height }]}>
+      <WebView
+        originWhitelist={["*"]}
+        source={{ html, baseUrl: "https://www.openstreetmap.org/" }}
+        javaScriptEnabled
+        domStorageEnabled
+        onMessage={(event) => {
+          try {
+            const message = JSON.parse(event.nativeEvent.data) as { type?: string; userId?: string };
+            if (message.type === "select-live-user" && message.userId) onSelectLive?.(message.userId);
+          } catch {
+            // Ignore messages that are not map selection events.
+          }
+        }}
+        style={styles.webView}
+      />
+    </View>
+  );
 }
 
-function LocationCallout({ user, record }: { user: AdminUser; record: LocationRecord }) {
-  return <View style={styles.callout}><Text style={styles.calloutTitle}>{user.name}</Text><Text style={styles.calloutStrong}>{user.id}</Text><Text style={styles.calloutBody}>Date {record.timestamp.slice(0, 10)} · Time {record.timestamp.slice(11, 16)} IST</Text><Text style={styles.calloutBody}>Coordinates {record.latitude.toFixed(5)}, {record.longitude.toFixed(5)}</Text>{record.speed !== undefined && <Text style={styles.calloutBody}>Speed {record.speed} km/h</Text>}{record.accuracy !== undefined && <Text style={styles.calloutBody}>GPS accuracy ±{record.accuracy} m</Text>}{record.sessionId && <Text style={styles.calloutBody}>Session {record.sessionId}</Text>}</View>;
+function createMapHtml(
+  routes: AdminMapProps["routes"],
+  locations: NonNullable<AdminMapProps["liveLocations"]>,
+  users: NonNullable<AdminMapProps["users"]>,
+) {
+  const safeRoutes = (routes ?? []).map((route) => ({
+    userId: route.user.id,
+    name: route.user.name,
+    color: route.color,
+    records: route.records
+      .filter((record) => validPoint(record.latitude, record.longitude))
+      .map((record) => ({
+        id: record.id,
+        latitude: record.latitude,
+        longitude: record.longitude,
+        timestamp: record.timestamp,
+        speed: record.speed,
+        accuracy: record.accuracy,
+        sessionId: record.sessionId,
+      })),
+    segments: route.segments.map((segment) => ({
+      points: segment.points
+        .filter((point) => validPoint(point.latitude, point.longitude))
+        .map((point) => ({ latitude: point.latitude, longitude: point.longitude })),
+      arrows: segment.arrows,
+    })),
+  }));
+  const safeLocations = locations
+    .filter((location) => validPoint(location.latitude, location.longitude))
+    .map((location) => ({
+      ...location,
+      name: users.find((user) => user.id === location.userId)?.name ?? location.userId,
+    }));
+  const mapData = JSON.stringify({ center: GOA_CENTER, routes: safeRoutes, locations: safeLocations }).replace(/</g, "\\u003c");
+
+  return `<!doctype html>
+<html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+html,body,#map{height:100%;width:100%;margin:0;padding:0;background:#dfe8e6}body{font-family:Arial,sans-serif}.leaflet-container{font:12px Arial,sans-serif}.live-pin{width:22px;height:22px;border:3px solid #fff;border-radius:50% 50% 50% 4px;transform:rotate(-45deg);box-shadow:0 2px 6px #26384466}.live-pin i{display:block;width:6px;height:6px;border-radius:50%;background:#fff;position:absolute;top:5px;left:5px}.route-pin{width:13px;height:13px;border:2px solid #fff;border-radius:50%;box-shadow:0 1px 4px #26384466}.route-pin.start,.route-pin.end{width:23px;height:23px;display:grid;place-items:center;color:#fff;font-weight:bold;font-size:9px}.route-pin.start{background:#168b79}.route-pin.end{background:#c34f49}.map-popup{min-width:165px;color:#263844}.map-popup strong{display:block;color:#168b79;margin-bottom:4px}.map-popup small{display:block;margin-top:4px;color:#61727b}.direction{font-size:16px;font-weight:bold;text-shadow:0 0 2px #fff}.attribution{position:absolute;z-index:1000;right:0;bottom:0;padding:2px 5px;background:#ffffffc9;color:#52666d;font-size:9px}.map-error{display:none;position:absolute;inset:0;z-index:900;align-items:center;justify-content:center;text-align:center;padding:24px;background:#f8fafb;color:#52666d}</style>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" onerror="document.addEventListener('DOMContentLoaded',()=>{const e=document.getElementById('map-error');if(e){e.textContent='Map library could not load. Check this device’s internet connection.';e.style.display='flex'}})"></script></head>
+<body><div id="map"></div><div class="map-error" id="map-error">Map tiles could not load. Check this device’s internet connection.</div><div class="attribution">© OpenStreetMap contributors</div>
+<script>
+const data=${mapData};
+const map=L.map('map',{zoomControl:true}).setView(data.center,12);
+const tileLayer=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map);
+tileLayer.on('tileerror',()=>{document.getElementById('map-error').style.display='flex'});
+tileLayer.on('tileload',()=>{document.getElementById('map-error').style.display='none'});
+const bounds=[];
+const esc=(value)=>String(value??'').replace(/[&<>"']/g,(c)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+for(const route of data.routes){
+  for(const segment of route.segments){
+    const points=segment.points.map((p)=>[p.latitude,p.longitude]);
+    if(points.length>1)L.polyline(points,{color:route.color,weight:4,opacity:.9}).addTo(map);
+    for(const p of points)bounds.push(p);
+    for(const arrow of segment.arrows){const p=[arrow.position[0],arrow.position[1]];bounds.push(p);L.marker(p,{icon:L.divIcon({className:'',html:'<span class="direction" style="color:'+esc(route.color)+'">➜</span>',iconSize:[18,18],iconAnchor:[9,9]})}).addTo(map)}
+  }
+  route.records.forEach((record,index)=>{
+    const start=index===0,end=index===route.records.length-1;
+    const cls=start?'route-pin start':end?'route-pin end':'route-pin';
+    const html='<div class="'+cls+'" style="background:'+esc(start?'#168b79':end?'#c34f49':route.color)+'">'+(start?'S':end?'E':'')+'</div>';
+    const popup='<div class="map-popup"><strong>'+esc(route.name)+'</strong><small>'+esc(record.timestamp)+'</small><small>'+record.latitude.toFixed(5)+', '+record.longitude.toFixed(5)+'</small>'+(record.speed==null?'':'<small>Speed '+esc(record.speed)+' km/h</small>')+'</div>';
+    const point=[record.latitude,record.longitude];bounds.push(point);
+    L.marker(point,{icon:L.divIcon({className:'',html,iconSize:[27,27],iconAnchor:[13,13]})}).bindPopup(popup).addTo(map);
+  });
+}
+for(const location of data.locations){
+  const point=[location.latitude,location.longitude];bounds.push(point);
+  const color=location.status==='Online'?'#218a70':'#e78645';
+  const icon=L.divIcon({className:'',html:'<div class="live-pin" style="background:'+color+'"><i></i></div>',iconSize:[28,32],iconAnchor:[14,28]});
+  const popup='<div class="map-popup"><strong>'+esc(location.name)+'</strong><small>'+esc(location.status)+' · '+esc(location.lastUpdatedAt)+'</small><small>'+location.latitude.toFixed(5)+', '+location.longitude.toFixed(5)+'</small>'+(location.speed==null?'':'<small>Speed '+esc(location.speed)+' km/h</small>')+'</div>';
+  L.marker(point,{icon}).bindPopup(popup).on('click',()=>window.ReactNativeWebView?.postMessage(JSON.stringify({type:'select-live-user',userId:location.userId}))).addTo(map);
+}
+if(bounds.length>1)map.fitBounds(bounds,{padding:[32,32],maxZoom:15});else if(bounds.length===1)map.setView(bounds[0],15);
+</script></body></html>`;
+}
+
+function validPoint(latitude: number, longitude: number) {
+  return Number.isFinite(latitude) && Number.isFinite(longitude)
+    && latitude >= -90 && latitude <= 90
+    && longitude >= -180 && longitude <= 180;
 }
 
 const styles = StyleSheet.create({
-  frame: { overflow: "hidden", borderRadius: 12, borderWidth: 1, borderColor: ADMIN_COLORS.line, backgroundColor: "#DFE8E6", position: "relative" },
-  map: { flex: 1 },
-  controls: { position: "absolute", right: 12, top: 12, borderRadius: 7, overflow: "hidden", backgroundColor: "rgba(255,255,255,0.96)", borderWidth: 1, borderColor: ADMIN_COLORS.line },
-  control: { width: 34, height: 32, alignItems: "center", justifyContent: "center" },
-  controlDivider: { height: 1, backgroundColor: ADMIN_COLORS.line, marginHorizontal: 7 },
-  attribution: { position: "absolute", bottom: 4, right: 6, color: "#50676D", fontSize: 8, backgroundColor: "rgba(255,255,255,0.75)", paddingHorizontal: 3 },
-  arrow: { width: 18, height: 18, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.65)" },
-  routeMarker: { width: 12, height: 12, borderRadius: 6, borderWidth: 2, borderColor: ADMIN_COLORS.white, backgroundColor: ADMIN_COLORS.teal, alignItems: "center", justifyContent: "center" },
-  startMarker: { width: 26, height: 26, borderRadius: 13, backgroundColor: ADMIN_COLORS.teal },
-  endMarker: { width: 26, height: 26, borderRadius: 13, backgroundColor: ADMIN_COLORS.red },
-  markerText: { color: ADMIN_COLORS.white, fontSize: 9, fontWeight: "800" },
-  liveMarker: { width: 29, height: 29, borderRadius: 15, alignItems: "center", justifyContent: "center", borderWidth: 3, borderColor: ADMIN_COLORS.white },
-  callout: { minWidth: 180, padding: 3 },
-  calloutTitle: { color: ADMIN_COLORS.teal, fontSize: 12, fontWeight: "800", marginBottom: 3 },
-  calloutStrong: { color: "#87969B", fontSize: 10, fontWeight: "700", marginBottom: 6 },
-  calloutBody: { color: ADMIN_COLORS.ink, fontSize: 10, marginTop: 3 },
+  frame: { overflow: "hidden", borderRadius: 12, borderWidth: 1, borderColor: "#D8E0E2", backgroundColor: "#DFE8E6" },
+  webView: { flex: 1, backgroundColor: "transparent" },
 });
