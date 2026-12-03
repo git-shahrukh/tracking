@@ -18,11 +18,16 @@
 .admin-marker .end { background: #ba4944; }
 .admin-marker .start, .admin-marker .end { color: transparent; }
 .admin-direction-arrow span { display: block; color: var(--arrow-color); font-size: 18px; text-shadow: 0 0 2px white; transform-origin: center; }
-.admin-live-marker span { display: grid; place-items: center; width: 27px; height: 27px; border: 3px solid white; border-radius: 50% 50% 50% 3px; background: var(--live-color); transform: rotate(-45deg); box-shadow: 0 2px 6px rgba(26,44,60,.35); }
-.admin-live-marker span i { width: 7px; height: 7px; border-radius: 50%; background: white; transform: rotate(45deg); }
+.admin-live-marker span { position: relative; display: grid; place-items: center; width: 32px; height: 32px; border: 2px solid white; border-radius: 50%; background: var(--live-color); color: white; font-size: 10px; font-weight: 800; box-shadow: 0 2px 6px rgba(26,44,60,.35); }
+.admin-live-marker .tracking-live-indicator { position: absolute; right: -3px; bottom: -2px; width: 10px; height: 10px; border: 2px solid white; border-radius: 50%; background: #20B77A; box-shadow: 0 0 5px rgba(32,183,122,.75); }
 .admin-popup { min-width: 190px; color: #18313a; font-size: 10px; }
 .admin-popup strong, .admin-popup b { display: block; }
 .admin-popup strong { color: #125c63; font-size: 12px; }
+.admin-popup ul { display: grid; gap: 7px; margin: 8px 0 0; padding: 0; list-style: none; }
+.admin-popup li { display: grid; gap: 2px; padding-top: 6px; border-top: 1px solid #edf1f1; }
+.admin-popup li small { color: #87969b; }
+.admin-popup li button { display: grid; width: 100%; gap: 2px; padding: 5px 0; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; }
+.admin-popup li button:hover b { color: #125c63; }
 .admin-popup b { margin-top: 3px; color: #87969b; }
 .admin-popup dl { display: grid; grid-template-columns: 76px 1fr; gap: 5px 8px; margin: 10px 0 0; padding-top: 8px; border-top: 1px solid #edf1f1; }
 .admin-popup dt { color: #8a999e; }

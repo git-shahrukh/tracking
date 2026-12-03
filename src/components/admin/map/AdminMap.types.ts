@@ -10,5 +10,6 @@ export interface AdminMapProps {
   onSelectLive?: (id: string) => void;
   playbackPoints?: LocationRecord[];
   playbackIndex?: number;
+  fitKey?: string;
   height?: number;
 }
