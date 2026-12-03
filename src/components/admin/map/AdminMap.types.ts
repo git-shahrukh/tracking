@@ -1,4 +1,4 @@
-import type { AdminUser, LiveLocation, UserRoute } from "@/features/admin/types";
+import type { AdminUser, LiveLocation, LocationRecord, UserRoute } from "@/features/admin/types";
 
 export interface AdminMapProps {
   routes?: UserRoute[];
@@ -8,5 +8,8 @@ export interface AdminMapProps {
   users?: AdminUser[];
   selectedLiveIds?: string[];
   onSelectLive?: (id: string) => void;
+  playbackPoints?: LocationRecord[];
+  playbackIndex?: number;
+  fitKey?: string;
   height?: number;
 }

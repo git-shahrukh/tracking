@@ -14,7 +14,7 @@ import {
   X,
 } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { router } from "expo-router";
 import {
   AdminButton,
@@ -63,6 +63,8 @@ function statusTone(status: UserStatus): "green" | "orange" | "red" {
 }
 
 export default function AdminUsersScreen() {
+  const { width } = useWindowDimensions();
+  const compact = width < 760;
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<"all" | UserStatus>("all");
@@ -219,18 +221,22 @@ export default function AdminUsersScreen() {
               <AdminButton compact variant="secondary" label={refreshing ? "Refreshing" : "Refresh"} disabled={refreshing} icon={<RefreshCw size={14} color={ADMIN_COLORS.teal} />} onPress={() => void loadUsers(true)} />
             </View>
           </View>
-          {loading ? <LoadingState label="Loading users" /> : !visible.length ? <EmptyState title="No users match your filters" description={error ? "The list could not be loaded from the backend." : "Try changing the search or status filter."} /> : <View>{visible.map((user) => (
-            <View style={styles.row} key={user.id}>
-              <View style={styles.userCell}><View style={styles.avatar}><Text style={styles.avatarText}>{user.name.charAt(0).toUpperCase()}</Text></View><View style={{ flex: 1 }}><Text style={styles.name}>{user.name}</Text><Text style={styles.email}>{user.email}</Text></View></View>
-              <Text style={styles.id}>{user.id.slice(0, 8)}…</Text>
-              <StatusPill label={user.status} tone={statusTone(user.status)} />
-              <Text style={styles.lastActive}>{formatDateTime(user.lastActiveAt)}</Text>
-              <View style={styles.actions}>
-                <Pressable onPress={() => { setSelected(user); setModalMode("details"); }} style={styles.iconAction} accessibilityLabel={`View ${user.name}`}><Eye size={15} color={ADMIN_COLORS.blue} /></Pressable>
-                <Pressable onPress={() => router.push({ pathname: "/admin/history", params: { userId: user.id } })} style={styles.iconAction} accessibilityLabel={`View history for ${user.name}`}><MapPinned size={15} color={ADMIN_COLORS.teal} /></Pressable>
-              </View>
-            </View>
-          ))}</View>}
+          {loading ? <LoadingState label="Loading users" /> : !visible.length ? <EmptyState title="No users match your filters" description={error ? "The list could not be loaded from the backend." : "Try changing the search or status filter."} /> : <View>{visible.map((user) => {
+            const actions = <View style={styles.actions}>
+              <Pressable onPress={() => { setSelected(user); setModalMode("details"); }} style={styles.iconAction} accessibilityLabel={`View ${user.name}`}><Eye size={15} color={ADMIN_COLORS.blue} /></Pressable>
+              <Pressable onPress={() => router.push({ pathname: "/admin/history", params: { userId: user.id } })} style={styles.iconAction} accessibilityLabel={`View history for ${user.name}`}><MapPinned size={15} color={ADMIN_COLORS.teal} /></Pressable>
+            </View>;
+
+            return <View style={[styles.row, compact && styles.rowCompact]} key={user.id}>
+              <View style={[styles.userCell, compact && styles.userCellCompact]}><View style={styles.avatar}><Text style={styles.avatarText}>{user.name.charAt(0).toUpperCase()}</Text></View><View style={{ flex: 1, minWidth: 0 }}><Text style={styles.name} numberOfLines={1}>{user.name}</Text><Text style={styles.email} numberOfLines={1}>{user.email}</Text></View></View>
+              {compact ? <View style={styles.compactMeta}><Text style={styles.idCompact} numberOfLines={1}>{user.id.slice(0, 8)}…</Text><StatusPill label={user.status} tone={statusTone(user.status)} />{actions}</View> : <>
+                <Text style={styles.id}>{user.id.slice(0, 8)}…</Text>
+                <StatusPill label={user.status} tone={statusTone(user.status)} />
+                <Text style={styles.lastActive}>{formatDateTime(user.lastActiveAt)}</Text>
+                {actions}
+              </>}
+            </View>;
+          })}</View>}
           <View style={styles.footer}><Text style={styles.footerText}>Showing {rows.length ? (page - 1) * perPage + 1 : 0}–{Math.min(page * perPage, rows.length)} of {rows.length}</Text><View style={styles.pagination}><AdminButton compact label="Previous" variant="secondary" disabled={page === 1} onPress={() => setPage((value) => value - 1)} /><Text style={styles.footerText}>Page {page} of {pageCount}</Text><AdminButton compact label="Next" variant="secondary" disabled={page >= pageCount} onPress={() => setPage((value) => value + 1)} /></View></View>
         </AdminCard>
         <Text style={styles.footnote}>Changes are sent to the live user-management API. A successful delete is a backend soft delete.</Text>
@@ -241,7 +247,7 @@ export default function AdminUsersScreen() {
       </AdminModal>
 
       <AdminModal visible={modalMode === "create" || modalMode === "edit" || modalMode === "password"} onClose={closeModal}>
-        <ScrollView keyboardShouldPersistTaps="handled"><ModalHeading title={modalMode === "create" ? "Add user" : modalMode === "edit" ? "Edit user" : "Change user password"} onClose={closeModal} />
+        <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingBottom: 8 }}><ModalHeading title={modalMode === "create" ? "Add user" : modalMode === "edit" ? "Edit user" : "Change user password"} onClose={closeModal} />
           {modalMode === "password" ? <View style={styles.form}><Text style={styles.formHint}>The backend requires the user’s current password before accepting a new one.</Text><Field label="Current password" value={form.currentPassword} onChangeText={(value) => setForm((current) => ({ ...current, currentPassword: value }))} secure /><Field label="New password" value={form.newPassword} onChangeText={(value) => setForm((current) => ({ ...current, newPassword: value }))} secure /></View> : <View style={styles.form}><Field label="Name" value={form.name} onChangeText={(value) => setForm((current) => ({ ...current, name: value }))} /><Field label="Email" value={form.email} onChangeText={(value) => setForm((current) => ({ ...current, email: value }))} keyboardType="email-address" />{modalMode === "create" && <Field label="Password" value={form.password} onChangeText={(value) => setForm((current) => ({ ...current, password: value }))} secure />}</View>}
           {formError && <ErrorBanner message={formError} />}<View style={styles.modalFooter}><AdminButton variant="secondary" label="Cancel" disabled={saving} onPress={closeModal} /><AdminButton label={saving ? "Saving" : modalMode === "password" ? "Update password" : modalMode === "edit" ? "Save changes" : "Create user"} disabled={saving} onPress={() => void submitForm()} /></View>
         </ScrollView>
@@ -271,7 +277,11 @@ const styles = StyleSheet.create({
   filterText: { color: "#7E8D99", fontSize: 10, fontWeight: "700" },
   filterTextActive: { color: ADMIN_COLORS.blue },
   row: { minHeight: 66, flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 8, borderTopWidth: 1, borderTopColor: "#EDF1F1" },
+  rowCompact: { flexWrap: "wrap", gap: 7, paddingVertical: 10 },
   userCell: { flex: 1, minWidth: 190, flexDirection: "row", alignItems: "center", gap: 9 },
+  userCellCompact: { flexBasis: "100%", minWidth: 0 },
+  compactMeta: { width: "100%", flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 39 },
+  idCompact: { flex: 1, color: ADMIN_COLORS.ink, fontSize: 9, minWidth: 0 },
   userSummary: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 20 },
   avatar: { width: 30, height: 30, borderRadius: 15, backgroundColor: "#EAF0FF", alignItems: "center", justifyContent: "center" },
   avatarLarge: { width: 42, height: 42, borderRadius: 21 },

@@ -1,58 +1,172 @@
-import { MapPin, Minus, Plus, RotateCcw, Scan } from "lucide-react-native";
-import { Fragment, useMemo, useRef } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
-import MapView, { Callout, Marker, Polyline, UrlTile } from "react-native-maps";
+import { useCallback, useEffect, useId, useMemo, useRef } from "react";
+import { Pressable, StyleSheet, View } from "react-native";
+import { WebView } from "react-native-webview";
+import { Minus, Plus } from "lucide-react-native";
 import type { AdminMapProps } from "./AdminMap.types";
-import type { AdminUser, LocationRecord } from "@/features/admin/types";
-import { ADMIN_COLORS } from "../adminTheme";
-import { GOA_CENTER, isValidCoordinate } from "@/features/admin/utils/mapUtils";
+import { GOA_CENTER } from "@/features/admin/utils/mapUtils";
 
-export function AdminMap({ routes = [], visibleIds = [], liveLocations = [], users = [], selectedLiveIds = [], onSelectLive, height = 390 }: AdminMapProps) {
-  const mapRef = useRef<MapView | null>(null);
+const EMPTY_ROUTES: NonNullable<AdminMapProps["routes"]> = [];
+const EMPTY_IDS: NonNullable<AdminMapProps["visibleIds"]> = [];
+const EMPTY_LOCATIONS: NonNullable<AdminMapProps["liveLocations"]> = [];
+const EMPTY_USERS: NonNullable<AdminMapProps["users"]> = [];
+const EMPTY_PLAYBACK_POINTS: NonNullable<AdminMapProps["playbackPoints"]> = [];
+type MapViewState = { center: [number, number]; zoom: number; fitKey: string };
+const mapViewStates = new Map<string, MapViewState>();
+
+export function AdminMap({ routes = EMPTY_ROUTES, visibleIds = EMPTY_IDS, liveLocations = EMPTY_LOCATIONS, users = EMPTY_USERS, selectedLiveIds = EMPTY_IDS, onSelectLive, playbackPoints = EMPTY_PLAYBACK_POINTS, playbackIndex = 0, fitKey = visibleIds.join("|"), height = 390 }: AdminMapProps) {
+  const instanceId = useId();
+  const mapViewKey = `${instanceId}|${fitKey}`;
   const visibleRoutes = useMemo(() => routes.filter((route) => visibleIds.includes(route.user.id)), [routes, visibleIds]);
-  const routePoints = useMemo(() => visibleRoutes.flatMap((route) => route.segments.flatMap((segment) => segment.points.filter(isValidCoordinate).map((point) => ({ latitude: point.latitude, longitude: point.longitude })))), [visibleRoutes]);
-  const livePoints = useMemo(() => liveLocations.filter((location) => !selectedLiveIds.length || selectedLiveIds.includes(location.userId)).map((location) => ({ latitude: location.latitude, longitude: location.longitude })), [liveLocations, selectedLiveIds]);
-  const allPoints = [...routePoints, ...livePoints];
+  const visibleLocations = useMemo(
+    () => liveLocations.filter((location) => !selectedLiveIds.length || selectedLiveIds.includes(location.userId)),
+    [liveLocations, selectedLiveIds],
+  );
+  const webViewRef = useRef<WebView | null>(null);
+  const html = useMemo(
+    () => createMapHtml(visibleRoutes, visibleLocations, users, playbackPoints, mapViewKey, mapViewStates.get(mapViewKey) ?? null),
+    [visibleRoutes, visibleLocations, users, playbackPoints, mapViewKey],
+  );
+  const zoom = (direction: "in" | "out") => webViewRef.current?.injectJavaScript(`window.adminMapZoom&&window.adminMapZoom('${direction}');true;`);
+  const setPlaybackIndex = useCallback(() => webViewRef.current?.injectJavaScript(`window.setPlaybackIndex&&window.setPlaybackIndex(${playbackIndex});true;`), [playbackIndex]);
 
-  const fitMap = () => { if (allPoints.length) mapRef.current?.fitToCoordinates(allPoints, { edgePadding: { top: 48, right: 48, bottom: 48, left: 48 }, animated: true }); };
-  const resetMap = () => mapRef.current?.animateToRegion({ latitude: GOA_CENTER[0], longitude: GOA_CENTER[1], latitudeDelta: 0.12, longitudeDelta: 0.12 });
+  useEffect(() => { setPlaybackIndex(); }, [setPlaybackIndex, html]);
 
-  return <View style={[styles.frame, { height }]}>
-    <MapView ref={mapRef} style={styles.map} initialRegion={{ latitude: GOA_CENTER[0], longitude: GOA_CENTER[1], latitudeDelta: 0.12, longitudeDelta: 0.12 }} mapType="none">
-      <UrlTile urlTemplate="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" maximumZ={19} flipY={false} />
-      {visibleRoutes.map((route) => <Fragment key={route.user.id}>
-        {route.segments.map((segment, segmentIndex) => <Fragment key={`${route.user.id}-${segmentIndex}`}>
-          {segment.points.length > 1 && <Polyline coordinates={segment.points.map((point) => ({ latitude: point.latitude, longitude: point.longitude }))} strokeColor={route.color} strokeWidth={4} />}
-          {segment.arrows.map((arrow, index) => <Marker key={`${route.user.id}-arrow-${segmentIndex}-${index}`} coordinate={{ latitude: arrow.position[0], longitude: arrow.position[1] }} tracksViewChanges={false}><View style={[styles.arrow, { transform: [{ rotate: `${arrow.angle}deg` }] }]}><Text style={{ color: route.color }}>➜</Text></View></Marker>)}
-        </Fragment>)}
-        {route.records.filter(isValidCoordinate).map((record, index, records) => <Marker key={record.id} coordinate={{ latitude: record.latitude, longitude: record.longitude }} tracksViewChanges={false}><View style={[styles.routeMarker, index === 0 && styles.startMarker, index === records.length - 1 && styles.endMarker]}><Text style={styles.markerText}>{index === 0 ? "S" : index === records.length - 1 ? "E" : ""}</Text></View><Callout><LocationCallout user={route.user} record={record} /></Callout></Marker>)}
-      </Fragment>)}
-      {liveLocations.filter((location) => !selectedLiveIds.length || selectedLiveIds.includes(location.userId)).map((location, index) => { const user = users.find((item) => item.id === location.userId); return <Marker key={`live-${location.userId}`} coordinate={{ latitude: location.latitude, longitude: location.longitude }} tracksViewChanges={false} onPress={() => onSelectLive?.(location.userId)}><View style={[styles.liveMarker, { backgroundColor: index % 2 ? ADMIN_COLORS.orange : ADMIN_COLORS.blue }]}><MapPin size={16} color={ADMIN_COLORS.white} /></View><Callout><View style={styles.callout}><Text style={styles.calloutTitle}>{user?.name ?? location.userId}</Text><Text style={styles.calloutStrong}>{location.status} · {location.lastUpdatedAt.slice(11, 16)} IST</Text><Text style={styles.calloutBody}>Coordinates {location.latitude.toFixed(5)}, {location.longitude.toFixed(5)}</Text>{location.speed !== undefined && <Text style={styles.calloutBody}>Speed {location.speed} km/h</Text>}{location.sessionId && <Text style={styles.calloutBody}>Session {location.sessionId}</Text>}</View></Callout></Marker>; })}
-    </MapView>
-    <View style={styles.controls}><Pressable onPress={() => mapRef.current?.getCamera().then((camera) => mapRef.current?.animateCamera({ ...camera, zoom: (camera.zoom ?? 12) + 1 }))} style={styles.control}><Plus size={15} color={ADMIN_COLORS.ink} /></Pressable><Pressable onPress={() => mapRef.current?.getCamera().then((camera) => mapRef.current?.animateCamera({ ...camera, zoom: Math.max(2, (camera.zoom ?? 12) - 1) }))} style={styles.control}><Minus size={15} color={ADMIN_COLORS.ink} /></Pressable><View style={styles.controlDivider} /><Pressable onPress={fitMap} disabled={!allPoints.length} style={styles.control}><Scan size={15} color={allPoints.length ? ADMIN_COLORS.teal : "#AAB5BD"} /></Pressable><Pressable onPress={resetMap} style={styles.control}><RotateCcw size={15} color={ADMIN_COLORS.ink} /></Pressable></View>
-    <Text style={styles.attribution}>© OpenStreetMap contributors</Text>
-  </View>;
+  return (
+    <View style={[styles.frame, { height }]}>
+      <WebView
+        ref={webViewRef}
+        originWhitelist={["*"]}
+        source={{ html, baseUrl: "https://www.openstreetmap.org/" }}
+        javaScriptEnabled
+        domStorageEnabled
+        nestedScrollEnabled
+        onLoadEnd={setPlaybackIndex}
+        onMessage={(event) => {
+          try {
+            const message = JSON.parse(event.nativeEvent.data) as { type?: string; userId?: string; center?: [number, number]; zoom?: number; fitKey?: string };
+            if (message.type === "select-live-user" && message.userId) onSelectLive?.(message.userId);
+            if (message.type === "map-view" && message.center && Number.isFinite(message.zoom) && message.fitKey) {
+              mapViewStates.set(message.fitKey, { center: message.center, zoom: message.zoom!, fitKey: message.fitKey });
+            }
+          } catch {
+            // Ignore messages that are not map selection events.
+          }
+        }}
+        style={styles.webView}
+      />
+      <View style={styles.zoomControls}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Zoom in" onPress={() => zoom("in")} style={styles.zoomButton}><Plus size={19} color="#24424B" /></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Zoom out" onPress={() => zoom("out")} style={styles.zoomButton}><Minus size={19} color="#24424B" /></Pressable>
+      </View>
+    </View>
+  );
 }
 
-function LocationCallout({ user, record }: { user: AdminUser; record: LocationRecord }) {
-  return <View style={styles.callout}><Text style={styles.calloutTitle}>{user.name}</Text><Text style={styles.calloutStrong}>{user.id}</Text><Text style={styles.calloutBody}>Date {record.timestamp.slice(0, 10)} · Time {record.timestamp.slice(11, 16)} IST</Text><Text style={styles.calloutBody}>Coordinates {record.latitude.toFixed(5)}, {record.longitude.toFixed(5)}</Text>{record.speed !== undefined && <Text style={styles.calloutBody}>Speed {record.speed} km/h</Text>}{record.accuracy !== undefined && <Text style={styles.calloutBody}>GPS accuracy ±{record.accuracy} m</Text>}{record.sessionId && <Text style={styles.calloutBody}>Session {record.sessionId}</Text>}</View>;
+function createMapHtml(
+  routes: AdminMapProps["routes"],
+  locations: NonNullable<AdminMapProps["liveLocations"]>,
+  users: NonNullable<AdminMapProps["users"]>,
+  playbackPoints: NonNullable<AdminMapProps["playbackPoints"]>,
+  fitKey: string,
+  viewState: MapViewState | null,
+) {
+  const safeRoutes = (routes ?? []).map((route) => ({
+    userId: route.user.id,
+    name: route.user.name,
+    color: route.color,
+    records: route.records
+      .filter((record) => validPoint(record.latitude, record.longitude))
+      .map((record) => ({
+        id: record.id,
+        latitude: record.latitude,
+        longitude: record.longitude,
+        timestamp: record.timestamp,
+        speed: record.speed,
+        accuracy: record.accuracy,
+        sessionId: record.sessionId,
+      })),
+    segments: route.segments.map((segment) => ({
+      points: segment.points
+        .filter((point) => validPoint(point.latitude, point.longitude))
+        .map((point) => ({ latitude: point.latitude, longitude: point.longitude })),
+    })),
+  }));
+  const safeLocations = locations
+    .filter((location) => validPoint(location.latitude, location.longitude))
+    .map((location) => {
+      const name = users.find((user) => user.id === location.userId)?.name ?? location.userId;
+      const initials = name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
+      return { ...location, name, initials };
+    });
+  const safePlaybackPoints = playbackPoints
+    .filter((point) => validPoint(point.latitude, point.longitude))
+    .map((point, index, points) => {
+      const from = points[index < points.length - 1 ? index : index - 1];
+      const to = points[index < points.length - 1 ? index + 1 : index];
+      return { latitude: point.latitude, longitude: point.longitude, heading: Math.atan2(to.longitude - from.longitude, to.latitude - from.latitude) * (180 / Math.PI) };
+    });
+  const mapData = JSON.stringify({ center: GOA_CENTER, routes: safeRoutes, locations: safeLocations, playbackPoints: safePlaybackPoints, fitKey, viewState }).replace(/</g, "\\u003c");
+
+  return `<!doctype html>
+<html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+html,body,#map{height:100%;width:100%;margin:0;padding:0;background:#dfe8e6}body{font-family:Arial,sans-serif}.leaflet-container{font:12px Arial,sans-serif}.live-avatar{position:relative;display:grid;place-items:center;width:30px;height:30px;border:2px solid #fff;border-radius:50%;color:#fff;font-size:10px;font-weight:bold;box-shadow:0 2px 6px #26384466}.tracking-live-indicator{position:absolute;right:-3px;bottom:-2px;width:10px;height:10px;border:2px solid #fff;border-radius:50%;background:#20B77A;box-shadow:0 0 5px #20B77ABF}.route-pin{width:13px;height:13px;border:2px solid #fff;border-radius:50%;box-shadow:0 1px 4px #26384466}.route-pin.start,.route-pin.end{width:23px;height:23px;display:grid;place-items:center;color:#fff;font-weight:bold;font-size:9px}.route-pin.start{background:#168b79}.route-pin.end{background:#c34f49}.playback-arrow{border:0;background:transparent}.playback-arrow svg{display:block;width:34px;height:40px;overflow:visible;filter:drop-shadow(0 2px 3px #162a3a8c);transform-origin:50% 50%}.playback-arrow path{fill:#3267D5;stroke:#fff;stroke-width:2.5;stroke-linejoin:round}.map-popup{min-width:165px;color:#263844}.map-popup ul{display:grid;gap:7px;margin:8px 0 0;padding:0;list-style:none}.map-popup li{display:grid;gap:2px;padding-top:6px;border-top:1px solid #edf1f1}.nearby-person{display:grid;width:100%;gap:2px;padding:5px 0;border:0;background:transparent;color:inherit;text-align:left}.nearby-person:active b{color:#125c63}.map-popup li small{color:#87969b}.map-popup strong{display:block;color:#168b79;margin-bottom:4px}.map-popup small{display:block;margin-top:4px;color:#61727b}.direction{font-size:16px;font-weight:bold;text-shadow:0 0 2px #fff}.attribution{position:absolute;z-index:1000;right:0;bottom:0;padding:2px 5px;background:#ffffffc9;color:#52666d;font-size:9px}.map-error{display:none;position:absolute;inset:0;z-index:900;align-items:center;justify-content:center;text-align:center;padding:24px;background:#f8fafb;color:#52666d}</style>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" onerror="document.addEventListener('DOMContentLoaded',()=>{const e=document.getElementById('map-error');if(e){e.textContent='Map library could not load. Check this device’s internet connection.';e.style.display='flex'}})"></script></head>
+<body><div id="map"></div><div class="map-error" id="map-error">Map tiles could not load. Check this device’s internet connection.</div><div class="attribution">© OpenStreetMap contributors</div>
+<script>
+const data=${mapData};
+const keepView=Boolean(data.viewState&&data.viewState.fitKey===data.fitKey);
+const map=L.map('map',{zoomControl:false,dragging:true,touchZoom:true,doubleClickZoom:true,scrollWheelZoom:true}).setView(keepView?data.viewState.center:data.center,keepView?data.viewState.zoom:12);
+window.adminMapZoom=(direction)=>direction==='in'?map.zoomIn():map.zoomOut();
+let playbackMarker=null;let playbackHalo=null;let playbackTrail=null;
+window.setPlaybackIndex=(index)=>{const startIndex=Math.floor(index);const a=data.playbackPoints[startIndex];if(!a)return;const b=data.playbackPoints[Math.min(startIndex+1,data.playbackPoints.length-1)]||a;const fraction=index-startIndex;const point=[a.latitude+(b.latitude-a.latitude)*fraction,a.longitude+(b.longitude-a.longitude)*fraction];const path=data.playbackPoints.slice(0,startIndex+1).map(p=>[p.latitude,p.longitude]);if(fraction>0)path.push(point);if(path.length>1){if(playbackHalo)playbackHalo.setLatLngs(path);else playbackHalo=L.polyline(path,{color:'#35B6FF',weight:13,opacity:.28,lineCap:'round',lineJoin:'round',interactive:false}).addTo(map);if(playbackTrail)playbackTrail.setLatLngs(path);else playbackTrail=L.polyline(path,{color:'#168BFF',weight:6,opacity:1,lineCap:'round',lineJoin:'round',interactive:false}).addTo(map)}else{if(playbackHalo){map.removeLayer(playbackHalo);playbackHalo=null}if(playbackTrail){map.removeLayer(playbackTrail);playbackTrail=null}}const from=startIndex<data.playbackPoints.length-1?a:(data.playbackPoints[Math.max(0,startIndex-1)]||a);const to=startIndex<data.playbackPoints.length-1?b:a;const heading=Math.atan2(to.longitude-from.longitude,to.latitude-from.latitude)*180/Math.PI;const icon=L.divIcon({className:'playback-arrow',html:'<svg viewBox="0 0 32 38" style="transform:rotate('+heading+'deg)"><path d="M16 2 29 35 16 28 3 35Z" /></svg>',iconSize:[34,40],iconAnchor:[17,20]});if(playbackMarker){playbackMarker.setLatLng(point);const arrow=playbackMarker.getElement()?.querySelector('svg');if(arrow)arrow.setAttribute('style','transform:rotate('+heading+'deg)')}else playbackMarker=L.marker(point,{icon,interactive:false,keyboard:false,zIndexOffset:1000}).addTo(map)};
+const tileLayer=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map);
+tileLayer.on('tileerror',()=>{document.getElementById('map-error').style.display='flex'});
+tileLayer.on('tileload',()=>{document.getElementById('map-error').style.display='none'});
+const bounds=[];
+const esc=(value)=>String(value??'').replace(/[&<>"']/g,(c)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+document.addEventListener('click',(event)=>{const target=event.target;if(!(target instanceof Element))return;const button=target.closest('[data-user-id]');if(button)window.ReactNativeWebView?.postMessage(JSON.stringify({type:'select-live-user',userId:button.getAttribute('data-user-id')}))});
+for(const route of data.routes){
+  for(const segment of route.segments){
+    const points=segment.points.map((p)=>[p.latitude,p.longitude]);
+    if(points.length>1)L.polyline(points,{color:'#C7D0D5',weight:2,opacity:.9}).addTo(map);
+    for(const p of points)bounds.push(p);
+  }
+    route.records.forEach((record,index)=>{
+    const start=index===0,end=index===route.records.length-1;
+    if(!start&&!end)return;
+    const cls=start?'route-pin start':end?'route-pin end':'route-pin';
+    const html='<div class="'+cls+'" style="background:'+esc(start?'#168b79':end?'#c34f49':route.color)+'">'+(start?'S':end?'E':'')+'</div>';
+    const popup='<div class="map-popup"><strong>'+esc(route.name)+'</strong><small>'+esc(record.timestamp)+'</small><small>'+record.latitude.toFixed(5)+', '+record.longitude.toFixed(5)+'</small>'+(record.speed==null?'':'<small>Speed '+esc(record.speed)+' km/h</small>')+'</div>';
+    const point=[record.latitude,record.longitude];bounds.push(point);
+    L.marker(point,{icon:L.divIcon({className:'',html,iconSize:[27,27],iconAnchor:[13,13]})}).bindPopup(popup).addTo(map);
+  });
+}
+for(const location of data.locations){
+  const point=[location.latitude,location.longitude];bounds.push(point);
+  const color=location.status==='Online'?'#218a70':'#e78645';
+  const indicator=location.status==='Online'?'<i class="tracking-live-indicator" title="Tracking active"></i>':'';
+  const icon=L.divIcon({className:'',html:'<div class="live-avatar" style="background:'+color+'">'+esc(location.initials)+indicator+'</div>',iconSize:[32,32],iconAnchor:[16,16]});
+  const popup='<div class="map-popup"><strong>'+esc(location.name)+'</strong><small>'+esc(location.status)+' · '+esc(location.lastUpdatedAt)+'</small><small>'+location.latitude.toFixed(5)+', '+location.longitude.toFixed(5)+'</small>'+(location.speed==null?'':'<small>Speed '+esc(location.speed)+' km/h</small>')+'</div>';
+  const marker=L.marker(point,{icon}).addTo(map);
+  marker.on('click',()=>{const origin=map.latLngToLayerPoint(point);const nearby=data.locations.filter(other=>origin.distanceTo(map.latLngToLayerPoint([other.latitude,other.longitude]))<=42);const content=nearby.length>1?'<div class="map-popup"><strong>'+nearby.length+' people nearby</strong><ul>'+nearby.map(person=>'<li><button type="button" class="nearby-person" data-user-id="'+esc(person.userId)+'"><b>'+esc(person.name)+'</b><small>'+esc(person.status)+' - '+esc(person.lastUpdatedAt.slice(0,16))+'</small></button></li>').join('')+'</ul></div>':popup;marker.bindPopup(content).openPopup();if(nearby.length===1)window.ReactNativeWebView?.postMessage(JSON.stringify({type:'select-live-user',userId:location.userId}))});
+}
+if(!keepView){if(bounds.length>1)map.fitBounds(bounds,{padding:[32,32],maxZoom:15});else if(bounds.length===1)map.setView(bounds[0],15)}
+const reportMapView=()=>{const center=map.getCenter();window.ReactNativeWebView?.postMessage(JSON.stringify({type:'map-view',center:[center.lat,center.lng],zoom:map.getZoom(),fitKey:data.fitKey}))};
+if(bounds.length||keepView){reportMapView();map.on('moveend zoomend',reportMapView)}
+</script></body></html>`;
+}
+
+function validPoint(latitude: number, longitude: number) {
+  return Number.isFinite(latitude) && Number.isFinite(longitude)
+    && latitude >= -90 && latitude <= 90
+    && longitude >= -180 && longitude <= 180;
 }
 
 const styles = StyleSheet.create({
-  frame: { overflow: "hidden", borderRadius: 12, borderWidth: 1, borderColor: ADMIN_COLORS.line, backgroundColor: "#DFE8E6", position: "relative" },
-  map: { flex: 1 },
-  controls: { position: "absolute", right: 12, top: 12, borderRadius: 7, overflow: "hidden", backgroundColor: "rgba(255,255,255,0.96)", borderWidth: 1, borderColor: ADMIN_COLORS.line },
-  control: { width: 34, height: 32, alignItems: "center", justifyContent: "center" },
-  controlDivider: { height: 1, backgroundColor: ADMIN_COLORS.line, marginHorizontal: 7 },
-  attribution: { position: "absolute", bottom: 4, right: 6, color: "#50676D", fontSize: 8, backgroundColor: "rgba(255,255,255,0.75)", paddingHorizontal: 3 },
-  arrow: { width: 18, height: 18, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.65)" },
-  routeMarker: { width: 12, height: 12, borderRadius: 6, borderWidth: 2, borderColor: ADMIN_COLORS.white, backgroundColor: ADMIN_COLORS.teal, alignItems: "center", justifyContent: "center" },
-  startMarker: { width: 26, height: 26, borderRadius: 13, backgroundColor: ADMIN_COLORS.teal },
-  endMarker: { width: 26, height: 26, borderRadius: 13, backgroundColor: ADMIN_COLORS.red },
-  markerText: { color: ADMIN_COLORS.white, fontSize: 9, fontWeight: "800" },
-  liveMarker: { width: 29, height: 29, borderRadius: 15, alignItems: "center", justifyContent: "center", borderWidth: 3, borderColor: ADMIN_COLORS.white },
-  callout: { minWidth: 180, padding: 3 },
-  calloutTitle: { color: ADMIN_COLORS.teal, fontSize: 12, fontWeight: "800", marginBottom: 3 },
-  calloutStrong: { color: "#87969B", fontSize: 10, fontWeight: "700", marginBottom: 6 },
-  calloutBody: { color: ADMIN_COLORS.ink, fontSize: 10, marginTop: 3 },
+  frame: { overflow: "hidden", borderRadius: 12, borderWidth: 1, borderColor: "#D8E0E2", backgroundColor: "#DFE8E6", position: "relative" },
+  webView: { flex: 1, backgroundColor: "transparent" },
+  zoomControls: { position: "absolute", zIndex: 2, elevation: 5, top: 12, right: 12, gap: 8 },
+  zoomButton: { width: 46, height: 46, borderRadius: 10, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center", elevation: 4, shadowColor: "#000000", shadowOpacity: 0.18, shadowRadius: 5, shadowOffset: { width: 0, height: 2 } },
 });

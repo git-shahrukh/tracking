@@ -2,16 +2,18 @@ import { MapPinned, RefreshCw, Search, UsersRound } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { AdminMap } from "@/components/admin/map/AdminMap";
-import { AdminButton, AdminCard, AdminInput, AdminPage, DemoBadge, EmptyState, ErrorBanner, LoadingState, PageIntro } from "@/components/admin/AdminPrimitives";
+import { AdminButton, AdminCard, AdminInput, AdminPage, DemoBadge, ErrorBanner, LoadingState, PageIntro } from "@/components/admin/AdminPrimitives";
 import { ADMIN_COLORS, adminStyles } from "@/components/admin/adminTheme";
-import { getLiveLocations } from "@/features/admin/api/tracking.api";
+import { getLiveLocations, getLocationHistory } from "@/features/admin/api/tracking.api";
 import { getUsers } from "@/features/admin/api/users.api";
-import type { AdminUser, LiveLocation } from "@/features/admin/types";
-import { formatDateTime } from "@/features/admin/utils/dateUtils";
+import type { AdminUser, LiveLocation, LocationRecord } from "@/features/admin/types";
+import { formatDateTime, toDateInputValue } from "@/features/admin/utils/dateUtils";
+import { makeRoutes } from "@/features/admin/utils/mapUtils";
 
 export default function AdminLiveTrackingScreen() {
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [locations, setLocations] = useState<LiveLocation[]>([]);
+  const [trailRecords, setTrailRecords] = useState<LocationRecord[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
@@ -40,15 +42,22 @@ export default function AdminLiveTrackingScreen() {
     const currentRequest = ++requestId.current;
     if (!userIds.length) {
       setLocations([]);
+      setTrailRecords([]);
       setLocationsLoading(false);
       return;
     }
     setLocationsLoading(true);
     setError(null);
     try {
-      const nextLocations = await getLiveLocations(userIds);
+      const [locationResult, trailResult] = await Promise.allSettled([
+        getLiveLocations(userIds),
+        getLocationHistory({ userIds, fromDate: toDateInputValue(), toDate: toDateInputValue() }),
+      ]);
       if (currentRequest !== requestId.current) return;
-      setLocations(nextLocations);
+      if (locationResult.status === "rejected") throw locationResult.reason;
+      setLocations(locationResult.value);
+      setTrailRecords(trailResult.status === "fulfilled" ? trailResult.value : []);
+      if (trailResult.status === "rejected") setError("Current locations are available, but today’s movement trail could not be loaded.");
       setLastRefresh(new Date().toISOString());
     } catch (loadError) {
       if (currentRequest !== requestId.current) return;
@@ -67,37 +76,55 @@ export default function AdminLiveTrackingScreen() {
   useEffect(() => {
     let active = true;
     void Promise.resolve().then(() => active ? loadLocations(selectedIds) : undefined);
-    return () => { active = false; };
+    const interval = setInterval(() => { if (active && selectedIds.length) void loadLocations(selectedIds); }, 15000);
+    return () => { active = false; clearInterval(interval); };
   }, [loadLocations, selectedIds]);
 
   const filteredUsers = useMemo(() => users.filter((user) => `${user.name} ${user.id}`.toLowerCase().includes(query.toLowerCase())), [users, query]);
+  const liveRoutes = useMemo(() => makeRoutes(trailRecords, users.filter((user) => selectedIds.includes(user.id))), [trailRecords, users, selectedIds]);
   const visibleLocations = locations.filter((location) => selectedIds.includes(location.userId));
+  const searchUsers = (value: string) => {
+    setQuery(value);
+    const term = value.trim().toLowerCase();
+    if (!term) return;
+    const matches = users.filter((user) => `${user.name} ${user.id}`.toLowerCase().includes(term));
+    if (matches.length === 1) setSelectedIds([matches[0].id]);
+  };
+  const showOnlyUser = useCallback((userId: string) => {
+    setSelectedIds([userId]);
+    setQuery(users.find((user) => user.id === userId)?.name ?? "");
+  }, [users]);
   const toggle = (id: string) => setSelectedIds((current) => current.includes(id) ? current.filter((value) => value !== id) : [...current, id]);
   const refresh = () => { void loadUsers(); void loadLocations(selectedIds); };
+
+  const rosterCard = <AdminCard style={styles.roster}>
+    <View style={styles.rosterHeading}><View><Text style={adminStyles.sectionTitle}>Field roster</Text><Text style={adminStyles.sectionSubtitle}>{visibleLocations.length} locations shown</Text></View><Pressable onPress={() => setSelectedIds(users.map((user) => user.id))}><Text style={styles.all}>All</Text></Pressable></View>
+    <AdminInput value={query} onChangeText={searchUsers} placeholder="Search and show one person on the map" left={<Search size={15} color="#8F9DAA" />} />
+    <View style={styles.rosterList}>
+      {loading ? <LoadingState label="Loading users" /> : filteredUsers.map((user, index) => {
+        const location = locations.find((item) => item.userId === user.id);
+        const selected = selectedIds.includes(user.id);
+        const online = location?.status === "Online";
+        return <Pressable key={user.id} onPress={() => query.trim() ? setSelectedIds([user.id]) : toggle(user.id)} style={[styles.rosterRow, selected && styles.rosterSelected]}><View style={[styles.checkbox, selected && styles.checkboxSelected]}>{selected && <Text style={styles.check}>✓</Text>}</View><View style={[styles.rosterAvatar, { backgroundColor: index % 2 ? "#FFF0E9" : "#EAF0FF" }]}><Text style={[styles.rosterAvatarText, { color: index % 2 ? ADMIN_COLORS.orange : ADMIN_COLORS.blue }]}>{user.name.charAt(0)}</Text></View><View style={{ flex: 1 }}><Text style={styles.rosterName}>{user.name}</Text><View style={styles.statusRow}><View style={[styles.onlineDot, { backgroundColor: online ? ADMIN_COLORS.green : "#AAB5BD" }]} /><Text style={styles.rosterStatus}>{location ? `${online ? "Updated" : "Last seen"} ${formatDateTime(location.lastUpdatedAt)}` : locationsLoading ? "Loading location..." : "No location"}</Text></View></View></Pressable>;
+      })}
+    </View>
+    <View style={styles.rosterFooter}><UsersRound size={14} color="#94A2AD" /><Text style={styles.rosterFooterText}>Select people to show their live location and today’s travelled route</Text></View>
+  </AdminCard>;
+
+  const mapCard = <AdminCard style={styles.mapPanel}>
+    <View style={styles.mapToolbar}><View><Text style={adminStyles.sectionTitle}>Live movement trail</Text><Text style={adminStyles.sectionSubtitle}>{locationsLoading ? "Updating locations and route..." : `Today’s route · updated ${formatDateTime(lastRefresh)}`}</Text></View><AdminButton compact label="Refresh" variant="ghost" icon={<RefreshCw size={14} color={ADMIN_COLORS.blue} />} onPress={refresh} /></View>
+    <AdminMap height={510} routes={liveRoutes} visibleIds={selectedIds} liveLocations={locations} users={users} selectedLiveIds={selectedIds} fitKey={selectedIds.join("|")} onSelectLive={showOnlyUser} />
+    {loading || locationsLoading ? <Text style={styles.noLocations}>{loading ? "Loading users and routes..." : "Updating selected people’s locations and route..."}</Text> : !visibleLocations.length && !liveRoutes.some((route) => route.segments.length) ? <Text style={styles.noLocations}>No location or movement history is available for the selected people yet.</Text> : null}
+  </AdminCard>;
 
   return (
     <AdminPage>
       <ScrollView contentContainerStyle={[adminStyles.pageScroll, styles.content]}>
-        <PageIntro eyebrow="Operations" title="Live Tracking" description="Load the latest available location for selected users." right={<DemoBadge label="Live API" />} />
+        <PageIntro eyebrow="Operations" title="Live Tracking" description="Follow selected people and see the GPS route they have travelled today." right={<DemoBadge label="Live API" />} />
         {error ? <ErrorBanner message={error} /> : null}
         <View style={styles.layout}>
-          <AdminCard style={styles.roster}>
-            <View style={styles.rosterHeading}><View><Text style={adminStyles.sectionTitle}>Field roster</Text><Text style={adminStyles.sectionSubtitle}>{visibleLocations.length} locations shown</Text></View><Pressable onPress={() => setSelectedIds(users.map((user) => user.id))}><Text style={styles.all}>All</Text></Pressable></View>
-            <AdminInput value={query} onChangeText={setQuery} placeholder="Search users" left={<Search size={15} color="#8F9DAA" />} />
-            <View style={styles.rosterList}>
-              {loading ? <LoadingState label="Loading users" /> : filteredUsers.map((user, index) => {
-                const location = locations.find((item) => item.userId === user.id);
-                const selected = selectedIds.includes(user.id);
-                const online = location?.status === "Online";
-                return <Pressable key={user.id} onPress={() => toggle(user.id)} style={[styles.rosterRow, selected && styles.rosterSelected]}><View style={[styles.checkbox, selected && styles.checkboxSelected]}>{selected && <Text style={styles.check}>✓</Text>}</View><View style={[styles.rosterAvatar, { backgroundColor: index % 2 ? "#FFF0E9" : "#EAF0FF" }]}><Text style={[styles.rosterAvatarText, { color: index % 2 ? ADMIN_COLORS.orange : ADMIN_COLORS.blue }]}>{user.name.charAt(0)}</Text></View><View style={{ flex: 1 }}><Text style={styles.rosterName}>{user.name}</Text><View style={styles.statusRow}><View style={[styles.onlineDot, { backgroundColor: online ? ADMIN_COLORS.green : "#AAB5BD" }]} /><Text style={styles.rosterStatus}>{location ? `${online ? "Updated" : "Last seen"} ${formatDateTime(location.lastUpdatedAt)}` : locationsLoading ? "Loading location..." : "No location"}</Text></View></View></Pressable>;
-              })}
-            </View>
-            <View style={styles.rosterFooter}><UsersRound size={14} color="#94A2AD" /><Text style={styles.rosterFooterText}>Select users to load their latest coordinates</Text></View>
-          </AdminCard>
-          <AdminCard style={styles.mapPanel}>
-            <View style={styles.mapToolbar}><View><Text style={adminStyles.sectionTitle}>Current location map</Text><Text style={adminStyles.sectionSubtitle}>{locationsLoading ? "Loading selected locations..." : `Last update ${formatDateTime(lastRefresh)}`}</Text></View><AdminButton compact label="Refresh" variant="ghost" icon={<RefreshCw size={14} color={ADMIN_COLORS.blue} />} onPress={refresh} /></View>
-            {loading || locationsLoading ? <LoadingState label={loading ? "Preparing user list" : "Loading selected locations"} /> : visibleLocations.length ? <AdminMap height={510} liveLocations={locations} users={users} selectedLiveIds={selectedIds} /> : <EmptyState title="Select users to show locations" description="Choose one or more users from the roster." icon={<MapPinned size={20} color={ADMIN_COLORS.teal} />} />}
-          </AdminCard>
+          {mapCard}
+          {rosterCard}
         </View>
         <View style={styles.footnote}><View style={styles.noteDot} /><Text style={styles.footnoteText}>Locations are loaded from the admin latest-location API. No administrator GPS permission is requested.</Text></View>
       </ScrollView>
@@ -107,8 +134,8 @@ export default function AdminLiveTrackingScreen() {
 
 const styles = StyleSheet.create({
   content: { maxWidth: 1280, width: "100%", alignSelf: "center" },
-  layout: { flexDirection: "row", flexWrap: "wrap", gap: 14, minHeight: 540 },
-  roster: { width: 250, minWidth: 245, padding: 13 },
+  layout: { flexDirection: "column", gap: 14, width: "100%" },
+  roster: { width: "100%", minWidth: 0, padding: 13 },
   rosterHeading: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 12 },
   all: { color: ADMIN_COLORS.blue, fontSize: 10, fontWeight: "800" },
   rosterList: { flex: 1, marginTop: 9 },
@@ -125,8 +152,9 @@ const styles = StyleSheet.create({
   onlineDot: { width: 5, height: 5, borderRadius: 3 },
   rosterFooter: { flexDirection: "row", alignItems: "center", gap: 6, paddingTop: 11, borderTopWidth: 1, borderTopColor: "#EDF1F4" },
   rosterFooterText: { color: "#94A2AD", fontSize: 9 },
-  mapPanel: { flex: 1, minWidth: 310, padding: 0, overflow: "hidden" },
+  mapPanel: { width: "100%", padding: 0, overflow: "hidden" },
   mapToolbar: { minHeight: 58, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, borderBottomWidth: 1, borderBottomColor: "#EDF1F4" },
+  noLocations: { color: ADMIN_COLORS.muted, fontSize: 10, paddingHorizontal: 14, paddingVertical: 10 },
   footnote: { flexDirection: "row", alignItems: "center", gap: 7, paddingTop: 15 },
   footnoteText: { color: "#8B999D", fontSize: 10, lineHeight: 18, flex: 1 },
   noteDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: ADMIN_COLORS.green },

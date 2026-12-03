@@ -31,7 +31,8 @@ export function AdminHeader({ onMenu, compact }: { onMenu: () => void; compact: 
 
   return (
     <View style={styles.header}>
-      <View style={styles.titleWrap}>{compact && <Pressable onPress={onMenu} style={styles.menuButton}><Menu size={19} color={ADMIN_COLORS.ink} /></Pressable>}<View><Text style={styles.title}>{title}</Text><Text style={styles.breadcrumb}>Tracking App / {title}</Text></View></View>
+      {compact && <Pressable accessibilityRole="button" accessibilityLabel="Open navigation menu" onPress={onMenu} style={styles.menuButton}><Menu size={19} color={ADMIN_COLORS.ink} /></Pressable>}
+      <View style={styles.titleWrap}><View><Text style={styles.title}>{title}</Text><Text style={styles.breadcrumb}>Tracking App / {title}</Text></View></View>
       <View style={styles.actions}>{previewSignedIn && !compact && <DemoBadge />}<View style={styles.divider} />{!compact && <><View style={styles.avatar}><Text style={styles.avatarText}>{profileName.charAt(0).toUpperCase()}</Text></View><View><Text style={styles.profileName}>{profileName}</Text><Text style={styles.profileEmail}>{profileEmail}</Text></View></>}<Pressable onPress={() => router.push("/admin/profile")} style={styles.profileIcon}><UserRound size={15} color={ADMIN_COLORS.blue} /></Pressable><Pressable onPress={logout} style={styles.logout}><LogOut size={15} color={ADMIN_COLORS.red} />{!compact && <Text style={styles.logoutText}>Logout</Text>}</Pressable>{!compact && <ShieldCheck size={15} color="#7C8FA3" />}</View>
     </View>
   );
@@ -40,7 +41,7 @@ export function AdminHeader({ onMenu, compact }: { onMenu: () => void; compact: 
 const styles = StyleSheet.create({
   header: { minHeight: 68, paddingHorizontal: 20, backgroundColor: "rgba(255,255,255,0.98)", borderBottomWidth: 1, borderBottomColor: "#E3E9EF", flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
   titleWrap: { flexDirection: "row", alignItems: "center", gap: 11, flex: 1 },
-  menuButton: { padding: 8, marginLeft: -8 },
+  menuButton: { padding: 8, marginRight: 8 },
   title: { color: "#1A2D42", fontSize: 17, fontWeight: "800" },
   breadcrumb: { color: "#8794A0", fontSize: 10, marginTop: 3 },
   actions: { flexDirection: "row", alignItems: "center", gap: 10 },

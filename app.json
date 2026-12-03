@@ -11,6 +11,7 @@
       "icon": "./assets/expo.icon"
     },
     "android": {
+      "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -29,7 +30,14 @@
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
-      "expo-router",
+      [
+        "expo-router",
+        {
+          "asyncRoutes": {
+            "web": false
+          }
+        }
+      ],
       [
         "expo-splash-screen",
         {
@@ -45,7 +53,6 @@
         }
       ],
       "expo-secure-store",
-      "expo-image",
       [
         "expo-build-properties",
         {
@@ -63,13 +70,13 @@
     "extra": {
       "router": {
         "asyncRoutes": {
-          "web": true
+          "web": false
         }
       },
       "eas": {
-        "projectId": "c3a7a279-1c4d-4c7c-954a-dc44cfd6d7e9"
+        "projectId": "ecbd6115-f772-42e1-a78c-743cc1b8143d"
       }
     },
-    "owner": "aniruddh47"
+    "owner": "atharvabuilds"
   }
 }

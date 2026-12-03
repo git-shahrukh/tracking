@@ -1062,6 +1062,7 @@ import {
   Pressable,
   Animated,
   ActivityIndicator,
+  KeyboardAvoidingView,
   Platform,
   ScrollView,
   TextInput,
@@ -1321,9 +1322,13 @@ export default function TrackingScreen() {
       </View>
 
       {/* Main Content */}
+      <KeyboardAvoidingView style={styles.content} behavior={Platform.OS === "ios" ? "padding" : "height"}>
       <ScrollView
         style={styles.content}
         contentContainerStyle={styles.contentContainer}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        automaticallyAdjustKeyboardInsets={Platform.OS === "ios"}
       >
         {activeTab === "home" ? (
           <>
@@ -1504,6 +1509,7 @@ export default function TrackingScreen() {
           </>
         )}
       </ScrollView>
+      </KeyboardAvoidingView>
 
       {/* Bottom Navigation */}
       <View style={styles.bottomNavigation}>
@@ -1588,7 +1594,7 @@ const styles = StyleSheet.create({
   },
   contentContainer: {
     padding: 20,
-    paddingBottom: 30,
+    paddingBottom: 120,
   },
   welcome: {
     fontSize: 25,

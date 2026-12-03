@@ -1,6 +1,7 @@
-import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import type { ReactNode } from "react";
 import { Check, ChevronRight, CircleAlert, LoaderCircle } from "lucide-react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ADMIN_COLORS, adminStyles } from "./adminTheme";
 
 export function AdminPage({ children, scroll = true }: { children: ReactNode; scroll?: boolean }) {
@@ -85,7 +86,8 @@ export function ErrorBanner({ message }: { message: string }) {
 }
 
 export function AdminModal({ visible, onClose, children }: { visible: boolean; onClose: () => void; children: ReactNode }) {
-  return <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}><Pressable style={styles.modalBackdrop} onPress={onClose}><Pressable style={styles.modalCard} onPress={(event) => event.stopPropagation()}>{children}</Pressable></Pressable></Modal>;
+  const insets = useSafeAreaInsets();
+  return <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}><KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={[styles.modalSafeArea, { paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }]}><Pressable style={styles.modalBackdrop} onPress={onClose}><Pressable style={styles.modalCard} onPress={(event) => event.stopPropagation()}>{children}</Pressable></Pressable></KeyboardAvoidingView></Modal>;
 }
 
 export function ListAction({ label, onPress, icon = <ChevronRight size={15} color={ADMIN_COLORS.teal} /> }: { label: string; onPress: () => void; icon?: ReactNode }) {
@@ -118,7 +120,8 @@ const styles = StyleSheet.create({
   error: { marginTop: 10, borderRadius: 7, padding: 10, flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#FFF2EF", borderWidth: 1, borderColor: "#EFD0C9" },
   errorText: { color: "#9F4F40", fontSize: 11, flex: 1 },
   modalBackdrop: { flex: 1, backgroundColor: "rgba(19, 38, 46, 0.42)", justifyContent: "center", padding: 18 },
-  modalCard: { backgroundColor: ADMIN_COLORS.white, borderRadius: 14, maxHeight: "88%", padding: 18, shadowColor: "#000", shadowOpacity: 0.16, shadowRadius: 20, shadowOffset: { width: 0, height: 8 }, elevation: 8 },
+  modalSafeArea: { flex: 1 },
+  modalCard: { backgroundColor: ADMIN_COLORS.white, borderRadius: 14, maxHeight: "88%", padding: 18, flexShrink: 1, shadowColor: "#000", shadowOpacity: 0.16, shadowRadius: 20, shadowOffset: { width: 0, height: 8 }, elevation: 8 },
   listAction: { minHeight: 44, borderBottomWidth: 1, borderBottomColor: "#EDF1F1", flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   listActionText: { color: ADMIN_COLORS.ink, fontSize: 12, fontWeight: "700" },
 });
