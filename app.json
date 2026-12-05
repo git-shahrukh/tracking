@@ -57,6 +57,8 @@
         "expo-build-properties",
         {
           "android": {
+            "gifEnabled": false,
+            "webpEnabled": false,
             "extraProguardRules": "-keep class * extends androidx.room.RoomDatabase { <init>(); }\n-keep class * extends androidx.work.InputMerger { <init>(); }"
           }
         }

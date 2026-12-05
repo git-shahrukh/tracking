@@ -27,55 +27,49 @@ export function isValidCoordinate(record: LocationRecord) {
     && record.longitude <= 180;
 }
 
-export function splitIntoSegments(records: LocationRecord[]): RouteSegment[] {
-  const sorted = records
-    .filter(isValidCoordinate)
-    .sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
-
+function buildSegments(sorted: LocationRecord[]): RouteSegment[] {
   if (!sorted.length) return [];
 
-  const segments: RouteSegment[] = [{ points: [sorted[0]], arrows: [] }];
+  const segments: RouteSegment[] = [{ points: [sorted[0]] }];
+  let previousTime = new Date(sorted[0].timestamp).getTime();
+  let previousDate = dateKey(sorted[0].timestamp);
   for (let index = 1; index < sorted.length; index += 1) {
-    const previous = sorted[index - 1];
     const current = sorted[index];
-    const gapMinutes =
-      (new Date(current.timestamp).getTime() - new Date(previous.timestamp).getTime()) / 60000;
-    const crossedDate = dateKey(previous.timestamp) !== dateKey(current.timestamp);
+    const currentTime = new Date(current.timestamp).getTime();
+    const currentDate = dateKey(current.timestamp);
+    const gapMinutes = (currentTime - previousTime) / 60000;
+    const crossedDate = previousDate !== currentDate;
 
     if (gapMinutes > 90 || crossedDate) {
-      segments.push({ points: [current], arrows: [] });
+      segments.push({ points: [current] });
     } else {
       segments[segments.length - 1].points.push(current);
     }
+    previousTime = currentTime;
+    previousDate = currentDate;
   }
 
-  return segments.map((segment) => ({
-    ...segment,
-    arrows: segment.points.slice(0, -1).map((point, index) => {
-      const next = segment.points[index + 1];
-      const latDiff = next.latitude - point.latitude;
-      const lngDiff = next.longitude - point.longitude;
-      return {
-        position: [
-          (point.latitude + next.latitude) / 2,
-          (point.longitude + next.longitude) / 2,
-        ] as [number, number],
-        angle: Math.atan2(lngDiff, latDiff) * (180 / Math.PI),
-      };
-    }),
-  }));
+  return segments;
 }
 
 export function makeRoutes(records: LocationRecord[], selectedUsers: AdminUser[]): UserRoute[] {
+  const recordsByUser = new Map<string, LocationRecord[]>();
+  records.forEach((record) => {
+    const userRecords = recordsByUser.get(record.userId);
+    if (userRecords) userRecords.push(record);
+    else recordsByUser.set(record.userId, [record]);
+  });
+
   return selectedUsers.map((user, index) => {
-    const userRecords = records
-      .filter((record) => record.userId === user.id)
+    const userRecords = (recordsByUser.get(user.id) ?? [])
       .sort((a, b) => a.timestamp.localeCompare(b.timestamp));
     return {
       user,
       color: ROUTE_COLORS[index % ROUTE_COLORS.length],
       records: userRecords,
-      segments: splitIntoSegments(userRecords),
+      segments: buildSegments(userRecords
+        .filter(isValidCoordinate)
+        .sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime())),
     };
   });
 }
@@ -95,22 +89,23 @@ export function summarize(records: LocationRecord[], selectedUsers: number): Tra
   const valid = records.filter(isValidCoordinate).sort((a, b) => a.timestamp.localeCompare(b.timestamp));
   const byUser = new Map<string, LocationRecord[]>();
   valid.forEach((record) => {
-    byUser.set(record.userId, [...(byUser.get(record.userId) ?? []), record]);
+    const userRecords = byUser.get(record.userId);
+    if (userRecords) userRecords.push(record);
+    else byUser.set(record.userId, [record]);
   });
 
   let distance = 0;
+  let totalSessions = 0;
   byUser.forEach((userRecords) => {
-    splitIntoSegments(userRecords).forEach((segment) => {
+    const segments = buildSegments(userRecords
+      .sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()));
+    totalSessions += segments.length;
+    segments.forEach((segment) => {
       segment.points.forEach((point, index) => {
         if (index > 0) distance += haversineKm(segment.points[index - 1], point);
       });
     });
   });
-
-  const totalSessions = Array.from(byUser.values()).reduce(
-    (total, userRecords) => total + splitIntoSegments(userRecords).length,
-    0,
-  );
 
   return {
     selectedUsers,

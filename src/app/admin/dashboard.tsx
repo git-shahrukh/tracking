@@ -36,18 +36,17 @@ export default function AdminDashboardScreen() {
   }, [dataVersion]);
   const cards = [
     { label: "Total users", value: stats.totalUsers, icon: UsersRound, tone: ADMIN_COLORS.blue, detail: "From the users endpoint" },
-    { label: "Active users", value: stats.activeUsers, icon: Activity, tone: ADMIN_COLORS.green, detail: "Active accounts from backend" },
+    { label: "Active users", value: stats.activeUsers, icon: Activity, tone: ADMIN_COLORS.green, detail: "Active accounts" },
     { label: "Currently tracking", value: stats.trackingUsers, icon: Radio, tone: ADMIN_COLORS.orange, detail: "Latest location records" },
     { label: "Total sessions", value: stats.totalSessions, icon: History, tone: ADMIN_COLORS.purple, detail: "Session endpoint unavailable" },
   ];
 
   return <AdminPage><ScrollView contentContainerStyle={[adminStyles.pageScroll, styles.content]}>
-    <PageIntro eyebrow="Overview" title="Welcome back, Administrator" description="A summary of the latest backend user and location data." right={<View style={styles.today}><Clock3 size={15} color="#7B8C9A" /><Text style={styles.todayText}>{formatDate(new Date().toISOString().slice(0, 10))}</Text><DemoBadge label="Live API" /></View>} />{error ? <ErrorBanner message={error} /> : null}
+    <PageIntro eyebrow="Overview" title="Welcome back, Administrator" description="A summary of users and location activity." right={<View style={styles.today}><Clock3 size={15} color="#7B8C9A" /><Text style={styles.todayText}>{formatDate(new Date().toISOString().slice(0, 10))}</Text><DemoBadge label="Live API" /></View>} />{error ? <ErrorBanner message={error} /> : null}
     <View style={styles.statsGrid}>{cards.map(({ label, value, icon: Icon, tone, detail }) => <AdminCard key={label} style={styles.statCard}><View style={[styles.statIcon, { backgroundColor: `${tone}18` }]}><Icon size={18} color={tone} /></View><View style={{ flex: 1 }}><Text style={styles.statLabel}>{label}</Text><Text style={styles.statValue}>{loading ? "—" : value ?? "N/A"}</Text><Text style={styles.statDetail}>{detail}</Text></View></AdminCard>)}</View>
     <View style={styles.columns}>
       <AdminCard style={styles.panel}><View style={[styles.panelHeading, compact && styles.panelHeadingCompact]}><View style={styles.panelTitle}><Text style={adminStyles.sectionTitle}>Latest location activity</Text><Text style={adminStyles.sectionSubtitle}>Inspect current user locations on the map</Text></View><Pressable onPress={() => router.push("/admin/live-tracking")} style={styles.panelLink}><Text style={styles.panelLinkText}>View live tracking</Text><ArrowRight size={14} color={ADMIN_COLORS.blue} /></Pressable></View>{loading ? <LoadingState label="Loading backend data" /> : <EmptyState title="Open Live Tracking" description="The supplied API provides latest locations but no activity feed endpoint." />}</AdminCard>
     </View>
-    <View style={styles.note}><View style={styles.noteDot} /><Text style={styles.noteStrong}>Backend data</Text><Text style={styles.noteText}>Values are loaded from the supplied users, latest-location, and history APIs.</Text></View>
   </ScrollView></AdminPage>;
 }
 
@@ -68,8 +67,4 @@ const styles = StyleSheet.create({
   panelTitle: { flex: 1, minWidth: 0 },
   panelLink: { flexDirection: "row", gap: 5, alignItems: "center", padding: 3 },
   panelLinkText: { color: ADMIN_COLORS.blue, fontSize: 10, fontWeight: "800" },
-  note: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 7, paddingTop: 15 },
-  noteDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: ADMIN_COLORS.green },
-  noteStrong: { color: "#40586C", fontSize: 10, fontWeight: "800" },
-  noteText: { color: "#8B999D", fontSize: 10 },
 });

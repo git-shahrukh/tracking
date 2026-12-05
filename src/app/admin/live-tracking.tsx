@@ -20,7 +20,8 @@ export default function AdminLiveTrackingScreen() {
   const [locationsLoading, setLocationsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastRefresh, setLastRefresh] = useState(new Date().toISOString());
-  const requestId = useRef(0);
+  const liveRequestId = useRef(0);
+  const historyRequestId = useRef(0);
 
   const loadUsers = useCallback(async () => {
     setLoading(true);
@@ -28,9 +29,11 @@ export default function AdminLiveTrackingScreen() {
     try {
       const nextUsers = await getUsers();
       setUsers(nextUsers);
-      setSelectedIds((current) => current.length
-        ? current.filter((id) => nextUsers.some((user) => user.id === id))
-        : nextUsers.map((user) => user.id));
+      setSelectedIds((current) => {
+        if (!current.length) return nextUsers.map((user) => user.id);
+        const next = current.filter((id) => nextUsers.some((user) => user.id === id));
+        return next.length === current.length && next.every((id, index) => id === current[index]) ? current : next;
+      });
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : "Unable to load users.");
     } finally {
@@ -38,33 +41,41 @@ export default function AdminLiveTrackingScreen() {
     }
   }, []);
 
-  const loadLocations = useCallback(async (userIds: string[]) => {
-    const currentRequest = ++requestId.current;
+  const loadLiveLocations = useCallback(async (userIds: string[]) => {
+    const currentRequest = ++liveRequestId.current;
     if (!userIds.length) {
       setLocations([]);
-      setTrailRecords([]);
       setLocationsLoading(false);
       return;
     }
     setLocationsLoading(true);
-    setError(null);
     try {
-      const [locationResult, trailResult] = await Promise.allSettled([
-        getLiveLocations(userIds),
-        getLocationHistory({ userIds, fromDate: toDateInputValue(), toDate: toDateInputValue() }),
-      ]);
-      if (currentRequest !== requestId.current) return;
-      if (locationResult.status === "rejected") throw locationResult.reason;
-      setLocations(locationResult.value);
-      setTrailRecords(trailResult.status === "fulfilled" ? trailResult.value : []);
-      if (trailResult.status === "rejected") setError("Current locations are available, but today’s movement trail could not be loaded.");
+      const nextLocations = await getLiveLocations(userIds);
+      if (currentRequest !== liveRequestId.current) return;
+      setLocations(nextLocations);
+      setError(null);
       setLastRefresh(new Date().toISOString());
     } catch (loadError) {
-      if (currentRequest !== requestId.current) return;
+      if (currentRequest !== liveRequestId.current) return;
       setError(loadError instanceof Error ? loadError.message : "Unable to load locations.");
-      setLocations([]);
     } finally {
-      if (currentRequest === requestId.current) setLocationsLoading(false);
+      if (currentRequest === liveRequestId.current) setLocationsLoading(false);
+    }
+  }, []);
+
+  const loadTrailRecords = useCallback(async (userIds: string[]) => {
+    const currentRequest = ++historyRequestId.current;
+    if (!userIds.length) {
+      setTrailRecords([]);
+      return;
+    }
+    try {
+      const records = await getLocationHistory({ userIds, fromDate: toDateInputValue(), toDate: toDateInputValue() });
+      if (currentRequest === historyRequestId.current) setTrailRecords(records);
+    } catch {
+      if (currentRequest === historyRequestId.current) {
+        setError("Current locations are available, but today’s movement trail could not be loaded.");
+      }
     }
   }, []);
 
@@ -75,14 +86,28 @@ export default function AdminLiveTrackingScreen() {
   }, [loadUsers]);
   useEffect(() => {
     let active = true;
-    void Promise.resolve().then(() => active ? loadLocations(selectedIds) : undefined);
-    const interval = setInterval(() => { if (active && selectedIds.length) void loadLocations(selectedIds); }, 15000);
-    return () => { active = false; clearInterval(interval); };
-  }, [loadLocations, selectedIds]);
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      setError(null);
+      void loadLiveLocations(selectedIds);
+      void loadTrailRecords(selectedIds);
+    });
+    const liveInterval = setInterval(() => { if (active && selectedIds.length) void loadLiveLocations(selectedIds); }, 15000);
+    const historyInterval = setInterval(() => { if (active && selectedIds.length) void loadTrailRecords(selectedIds); }, 15000);
+    return () => {
+      active = false;
+      liveRequestId.current += 1;
+      historyRequestId.current += 1;
+      clearInterval(liveInterval);
+      clearInterval(historyInterval);
+    };
+  }, [loadLiveLocations, loadTrailRecords, selectedIds]);
 
   const filteredUsers = useMemo(() => users.filter((user) => `${user.name} ${user.id}`.toLowerCase().includes(query.toLowerCase())), [users, query]);
-  const liveRoutes = useMemo(() => makeRoutes(trailRecords, users.filter((user) => selectedIds.includes(user.id))), [trailRecords, users, selectedIds]);
-  const visibleLocations = locations.filter((location) => selectedIds.includes(location.userId));
+  const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const liveRoutes = useMemo(() => makeRoutes(trailRecords, users.filter((user) => selectedIdSet.has(user.id))), [trailRecords, users, selectedIdSet]);
+  const locationByUserId = useMemo(() => new Map(locations.map((location) => [location.userId, location])), [locations]);
+  const visibleLocations = useMemo(() => locations.filter((location) => selectedIdSet.has(location.userId)), [locations, selectedIdSet]);
   const searchUsers = (value: string) => {
     setQuery(value);
     const term = value.trim().toLowerCase();
@@ -95,15 +120,19 @@ export default function AdminLiveTrackingScreen() {
     setQuery(users.find((user) => user.id === userId)?.name ?? "");
   }, [users]);
   const toggle = (id: string) => setSelectedIds((current) => current.includes(id) ? current.filter((value) => value !== id) : [...current, id]);
-  const refresh = () => { void loadUsers(); void loadLocations(selectedIds); };
-
+  const refresh = () => {
+    setError(null);
+    void loadUsers();
+    void loadLiveLocations(selectedIds);
+    void loadTrailRecords(selectedIds);
+  };
   const rosterCard = <AdminCard style={styles.roster}>
     <View style={styles.rosterHeading}><View><Text style={adminStyles.sectionTitle}>Field roster</Text><Text style={adminStyles.sectionSubtitle}>{visibleLocations.length} locations shown</Text></View><Pressable onPress={() => setSelectedIds(users.map((user) => user.id))}><Text style={styles.all}>All</Text></Pressable></View>
     <AdminInput value={query} onChangeText={searchUsers} placeholder="Search and show one person on the map" left={<Search size={15} color="#8F9DAA" />} />
     <View style={styles.rosterList}>
       {loading ? <LoadingState label="Loading users" /> : filteredUsers.map((user, index) => {
-        const location = locations.find((item) => item.userId === user.id);
-        const selected = selectedIds.includes(user.id);
+        const location = locationByUserId.get(user.id);
+        const selected = selectedIdSet.has(user.id);
         const online = location?.status === "Online";
         return <Pressable key={user.id} onPress={() => query.trim() ? setSelectedIds([user.id]) : toggle(user.id)} style={[styles.rosterRow, selected && styles.rosterSelected]}><View style={[styles.checkbox, selected && styles.checkboxSelected]}>{selected && <Text style={styles.check}>✓</Text>}</View><View style={[styles.rosterAvatar, { backgroundColor: index % 2 ? "#FFF0E9" : "#EAF0FF" }]}><Text style={[styles.rosterAvatarText, { color: index % 2 ? ADMIN_COLORS.orange : ADMIN_COLORS.blue }]}>{user.name.charAt(0)}</Text></View><View style={{ flex: 1 }}><Text style={styles.rosterName}>{user.name}</Text><View style={styles.statusRow}><View style={[styles.onlineDot, { backgroundColor: online ? ADMIN_COLORS.green : "#AAB5BD" }]} /><Text style={styles.rosterStatus}>{location ? `${online ? "Updated" : "Last seen"} ${formatDateTime(location.lastUpdatedAt)}` : locationsLoading ? "Loading location..." : "No location"}</Text></View></View></Pressable>;
       })}
@@ -112,7 +141,7 @@ export default function AdminLiveTrackingScreen() {
   </AdminCard>;
 
   const mapCard = <AdminCard style={styles.mapPanel}>
-    <View style={styles.mapToolbar}><View><Text style={adminStyles.sectionTitle}>Live movement trail</Text><Text style={adminStyles.sectionSubtitle}>{locationsLoading ? "Updating locations and route..." : `Today’s route · updated ${formatDateTime(lastRefresh)}`}</Text></View><AdminButton compact label="Refresh" variant="ghost" icon={<RefreshCw size={14} color={ADMIN_COLORS.blue} />} onPress={refresh} /></View>
+    <View style={styles.mapToolbar}><View><Text style={adminStyles.sectionTitle}>Live movement trail</Text><Text style={adminStyles.sectionSubtitle}>{locationsLoading ? "Updating locations..." : `Today’s route · updated ${formatDateTime(lastRefresh)}`}</Text></View><AdminButton compact label="Refresh" variant="ghost" icon={<RefreshCw size={14} color={ADMIN_COLORS.blue} />} onPress={refresh} /></View>
     <AdminMap height={510} routes={liveRoutes} visibleIds={selectedIds} liveLocations={locations} users={users} selectedLiveIds={selectedIds} fitKey={selectedIds.join("|")} onSelectLive={showOnlyUser} />
     {loading || locationsLoading ? <Text style={styles.noLocations}>{loading ? "Loading users and routes..." : "Updating selected people’s locations and route..."}</Text> : !visibleLocations.length && !liveRoutes.some((route) => route.segments.length) ? <Text style={styles.noLocations}>No location or movement history is available for the selected people yet.</Text> : null}
   </AdminCard>;
@@ -126,7 +155,6 @@ export default function AdminLiveTrackingScreen() {
           {mapCard}
           {rosterCard}
         </View>
-        <View style={styles.footnote}><View style={styles.noteDot} /><Text style={styles.footnoteText}>Locations are loaded from the admin latest-location API. No administrator GPS permission is requested.</Text></View>
       </ScrollView>
     </AdminPage>
   );
@@ -155,7 +183,4 @@ const styles = StyleSheet.create({
   mapPanel: { width: "100%", padding: 0, overflow: "hidden" },
   mapToolbar: { minHeight: 58, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, borderBottomWidth: 1, borderBottomColor: "#EDF1F4" },
   noLocations: { color: ADMIN_COLORS.muted, fontSize: 10, paddingHorizontal: 14, paddingVertical: 10 },
-  footnote: { flexDirection: "row", alignItems: "center", gap: 7, paddingTop: 15 },
-  footnoteText: { color: "#8B999D", fontSize: 10, lineHeight: 18, flex: 1 },
-  noteDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: ADMIN_COLORS.green },
 });

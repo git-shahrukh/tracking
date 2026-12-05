@@ -114,8 +114,3 @@ export async function getLocationHistory(filters: TrackingFilters): Promise<Loca
   }
   return records.sort((left, right) => new Date(left.timestamp).getTime() - new Date(right.timestamp).getTime());
 }
-
-export async function getTrackingUsers() {
-  const { getUsers } = await import("./users.api");
-  return getUsers();
-}

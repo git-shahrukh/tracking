@@ -23,8 +23,12 @@ export function AdminMap({ routes = EMPTY_ROUTES, visibleIds = EMPTY_IDS, liveLo
   const playbackTrailRef = useRef<Polyline | null>(null);
   const lastFitKeyRef = useRef<string | null>(null);
   const [leaflet, setLeaflet] = useState<LeafletNamespace | null>(null);
-  const visibleRoutes = useMemo(() => routes.filter((route) => visibleIds.includes(route.user.id)), [routes, visibleIds]);
-  const points = useMemo(() => [...visibleRoutes.flatMap((route) => route.segments.flatMap((segment) => segment.points.filter(isValidCoordinate).map((point) => [point.latitude, point.longitude] as [number, number]))), ...liveLocations.filter((location) => !selectedLiveIds.length || selectedLiveIds.includes(location.userId)).map((location) => [location.latitude, location.longitude] as [number, number])], [visibleRoutes, liveLocations, selectedLiveIds]);
+  const visibleIdSet = useMemo(() => new Set(visibleIds), [visibleIds]);
+  const selectedLiveIdSet = useMemo(() => new Set(selectedLiveIds), [selectedLiveIds]);
+  const visibleRoutes = useMemo(() => routes.filter((route) => visibleIdSet.has(route.user.id)), [routes, visibleIdSet]);
+  const visibleLocations = useMemo(() => liveLocations.filter((location) => !selectedLiveIdSet.size || selectedLiveIdSet.has(location.userId)), [liveLocations, selectedLiveIdSet]);
+  const userById = useMemo(() => new Map(users.map((user) => [user.id, user] as const)), [users]);
+  const points = useMemo(() => [...visibleRoutes.flatMap((route) => route.segments.flatMap((segment) => segment.points.filter(isValidCoordinate).map((point) => [point.latitude, point.longitude] as [number, number]))), ...visibleLocations.map((location) => [location.latitude, location.longitude] as [number, number])], [visibleRoutes, visibleLocations]);
 
   useEffect(() => {
     let active = true;
@@ -52,9 +56,8 @@ export function AdminMap({ routes = EMPTY_ROUTES, visibleIds = EMPTY_IDS, liveLo
       const records = route.records.filter(isValidCoordinate);
       records.forEach((record, index) => { const isStart = index === 0; const isEnd = index === records.length - 1; if (!isStart && !isEnd) return; const icon = leaflet.divIcon({ className: "admin-marker", html: `<span class=\"${isStart ? "start" : "end"}\" style=\"--marker-color:${route.color}\">${isStart ? "S" : "E"}</span>`, iconSize: [26, 34], iconAnchor: [13, 32] }); leaflet.marker([record.latitude, record.longitude], { icon }).bindPopup(locationPopup(route.user.name, route.user.id, record)).addTo(layersRef.current!); });
     });
-    const visibleLocations = liveLocations.filter((location) => !selectedLiveIds.length || selectedLiveIds.includes(location.userId));
     visibleLocations.forEach((location, index) => {
-      const user = users.find((item) => item.id === location.userId);
+      const user = userById.get(location.userId);
       const name = user?.name ?? location.userId;
       const liveIndicator = location.status === "Online" ? `<i class=\"tracking-live-indicator\" title=\"Tracking active\"></i>` : "";
       const icon = leaflet.divIcon({ className: "admin-live-marker", html: `<span style=\"--live-color:${index % 2 ? ADMIN_COLORS.orange : ADMIN_COLORS.blue}\">${escapeHtml(getInitials(name))}${liveIndicator}</span>`, iconSize: [32, 32], iconAnchor: [16, 16] });
@@ -63,7 +66,7 @@ export function AdminMap({ routes = EMPTY_ROUTES, visibleIds = EMPTY_IDS, liveLo
         const origin = map.latLngToLayerPoint(marker.getLatLng());
         const nearby = visibleLocations.filter((candidate) => origin.distanceTo(map.latLngToLayerPoint([candidate.latitude, candidate.longitude])) <= 42);
         const content = nearby.length > 1
-          ? nearbyLivePopup(nearby.map((item) => ({ name: users.find((entry) => entry.id === item.userId)?.name ?? item.userId, location: item })))
+          ? nearbyLivePopup(nearby.map((item) => ({ name: userById.get(item.userId)?.name ?? item.userId, location: item })))
           : livePopup(name, location);
         const popup = leaflet.popup().setLatLng(marker.getLatLng()).setContent(content);
         popup.on("add", () => popup.getElement()?.querySelectorAll<HTMLButtonElement>("[data-user-id]").forEach((button) => {
@@ -76,7 +79,7 @@ export function AdminMap({ routes = EMPTY_ROUTES, visibleIds = EMPTY_IDS, liveLo
       map.fitBounds(points as [number, number][], { padding: [42, 42], maxZoom: 14 });
       lastFitKeyRef.current = fitKey;
     }
-  }, [leaflet, visibleRoutes, liveLocations, users, selectedLiveIds, points, fitKey, onSelectLive]);
+  }, [leaflet, visibleRoutes, visibleLocations, userById, points, fitKey, onSelectLive]);
 
   useEffect(() => {
     const map = mapRef.current;

@@ -16,10 +16,12 @@ const mapViewStates = new Map<string, MapViewState>();
 export function AdminMap({ routes = EMPTY_ROUTES, visibleIds = EMPTY_IDS, liveLocations = EMPTY_LOCATIONS, users = EMPTY_USERS, selectedLiveIds = EMPTY_IDS, onSelectLive, playbackPoints = EMPTY_PLAYBACK_POINTS, playbackIndex = 0, fitKey = visibleIds.join("|"), height = 390 }: AdminMapProps) {
   const instanceId = useId();
   const mapViewKey = `${instanceId}|${fitKey}`;
-  const visibleRoutes = useMemo(() => routes.filter((route) => visibleIds.includes(route.user.id)), [routes, visibleIds]);
+  const visibleIdSet = useMemo(() => new Set(visibleIds), [visibleIds]);
+  const selectedLiveIdSet = useMemo(() => new Set(selectedLiveIds), [selectedLiveIds]);
+  const visibleRoutes = useMemo(() => routes.filter((route) => visibleIdSet.has(route.user.id)), [routes, visibleIdSet]);
   const visibleLocations = useMemo(
-    () => liveLocations.filter((location) => !selectedLiveIds.length || selectedLiveIds.includes(location.userId)),
-    [liveLocations, selectedLiveIds],
+    () => liveLocations.filter((location) => !selectedLiveIdSet.size || selectedLiveIdSet.has(location.userId)),
+    [liveLocations, selectedLiveIdSet],
   );
   const webViewRef = useRef<WebView | null>(null);
   const html = useMemo(
@@ -70,6 +72,7 @@ function createMapHtml(
   fitKey: string,
   viewState: MapViewState | null,
 ) {
+  const userNames = new Map(users.map((user) => [user.id, user.name] as const));
   const safeRoutes = (routes ?? []).map((route) => ({
     userId: route.user.id,
     name: route.user.name,
@@ -94,7 +97,7 @@ function createMapHtml(
   const safeLocations = locations
     .filter((location) => validPoint(location.latitude, location.longitude))
     .map((location) => {
-      const name = users.find((user) => user.id === location.userId)?.name ?? location.userId;
+      const name = userNames.get(location.userId) ?? location.userId;
       const initials = name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
       return { ...location, name, initials };
     });

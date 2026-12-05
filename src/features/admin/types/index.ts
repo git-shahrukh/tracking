@@ -79,7 +79,6 @@ export interface TrackingSummary {
 
 export interface RouteSegment {
   points: LocationRecord[];
-  arrows: { position: [number, number]; angle: number }[];
 }
 
 export interface UserRoute {
